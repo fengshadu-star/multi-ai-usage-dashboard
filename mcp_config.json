@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "multi_ai_usage_dashboard": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/src/server.mjs"
+      ]
+    }
+  }
+}

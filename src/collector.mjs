@@ -1,0 +1,239 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const USER_HOME = process.env.USERPROFILE || process.env.HOME || os.homedir();
+const CC_DB_PATH = path.join(USER_HOME, '.cc-switch', 'cc-switch.db');
+const AGY_BRAIN_ROOT = path.join(USER_HOME, '.gemini', 'antigravity', 'brain');
+
+const CLAUDE_DIRS = [
+  path.join(USER_HOME, '.claude', 'projects'),
+  path.join(USER_HOME, 'AppData', 'Local', 'Packages', 'Claude_pzs8sxrjxfjjc', 'LocalCache', 'Roaming', 'Claude', 'claude-code-sessions'),
+  path.join(USER_HOME, 'AppData', 'Local', 'Packages', 'Claude_pzs8sxrjxfjjc', 'LocalCache', 'Roaming', 'Claude', 'local-agent-mode-sessions'),
+  path.join(USER_HOME, 'Library', 'Application Support', 'Claude', 'claude-code-sessions'),
+  path.join(USER_HOME, 'Library', 'Application Support', 'Claude', 'local-agent-mode-sessions'),
+  path.join(USER_HOME, '.config', 'Claude', 'claude-code-sessions')
+];
+
+// Fallback pricing ($ per 1M tokens) when cc-switch.db is absent or lacks a model entry.
+const DEFAULT_PRICING = [
+  { match: 'claude-opus-4', input: 15, output: 75, cacheRead: 1.5, cacheCreation: 18.75 },
+  { match: 'claude-sonnet-4', input: 3, output: 15, cacheRead: 0.3, cacheCreation: 3.75 },
+  { match: 'claude-3-7-sonnet', input: 3, output: 15, cacheRead: 0.3, cacheCreation: 3.75 },
+  { match: 'claude-3-5-sonnet', input: 3, output: 15, cacheRead: 0.3, cacheCreation: 3.75 },
+  { match: 'claude-3-5-haiku', input: 0.8, output: 4, cacheRead: 0.08, cacheCreation: 1.0 },
+  { match: 'gemini-2.5-pro', input: 1.25, output: 10, cacheRead: 0.3125, cacheCreation: 0 },
+  { match: 'gemini-2.5-flash', input: 0.15, output: 0.6, cacheRead: 0.0375, cacheCreation: 0 },
+  { match: 'gemini-3', input: 1.25, output: 10, cacheRead: 0.31, cacheCreation: 0 },
+  { match: 'gemini-4', input: 1.25, output: 10, cacheRead: 0.31, cacheCreation: 0 },
+  { match: 'gpt-4o-mini', input: 0.15, output: 0.6, cacheRead: 0.075, cacheCreation: 0 },
+  { match: 'gpt-4o', input: 2.5, output: 10, cacheRead: 1.25, cacheCreation: 0 },
+  { match: 'gpt-5', input: 1.25, output: 10, cacheRead: 0.125, cacheCreation: 0 },
+  { match: 'o3', input: 2, output: 8, cacheRead: 0.5, cacheCreation: 0 },
+  { match: 'deepseek-reasoner', input: 0.55, output: 2.19, cacheRead: 0.14, cacheCreation: 0 },
+  { match: 'deepseek-chat', input: 0.27, output: 1.1, cacheRead: 0.07, cacheCreation: 0 }
+];
+
+function toLocalDateStr(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatNow() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+function lookupPricing(pricingMap, model) {
+  if (!model) return null;
+  if (pricingMap.has(model)) return pricingMap.get(model);
+  const stripped = model.replace(/-(high|medium|low|minimal|xhigh)$/i, '');
+  if (pricingMap.has(stripped)) return pricingMap.get(stripped);
+  const lower = String(model).toLowerCase();
+  for (const entry of DEFAULT_PRICING) {
+    if (lower.includes(entry.match)) return entry;
+  }
+  return null;
+}
+
+export function collectUsage() {
+  const bucketMap = new Map();
+  const dedupAgyIds = new Set();
+  const pricingMap = new Map();
+
+  const addBucket = (date, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd) => {
+    const app = appType || 'unknown';
+    const mod = model || 'unknown';
+    const d = date || 'unknown';
+    const key = `${d}|${app}|${mod}`;
+    if (!bucketMap.has(key)) {
+      bucketMap.set(key, {
+        date: d,
+        appType: app,
+        model: mod,
+        requests: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        costUsd: 0
+      });
+    }
+    const b = bucketMap.get(key);
+    b.requests += Number(reqs || 0);
+    b.inputTokens += Number(inp || 0);
+    b.outputTokens += Number(outp || 0);
+    b.cacheReadTokens += Number(cacheRead || 0);
+    b.cacheCreationTokens += Number(cacheCreate || 0);
+    b.costUsd += Number(costUsd || 0);
+  };
+
+  let ccDbOk = false;
+  let agyBrainOk = false;
+  let claudeFound = false;
+  let rollupCount = 0;
+  let proxyCount = 0;
+  const syncedClaudeFiles = new Set();
+
+  if (fs.existsSync(CC_DB_PATH)) {
+    const db = new DatabaseSync(CC_DB_PATH, { readOnly: true });
+    try {
+      ccDbOk = true;
+      for (const p of db.prepare(`
+        SELECT model_id, input_cost_per_million, output_cost_per_million,
+               cache_read_cost_per_million, cache_creation_cost_per_million
+        FROM model_pricing
+      `).all()) {
+        pricingMap.set(p.model_id, {
+          input: Number(p.input_cost_per_million || 0),
+          output: Number(p.output_cost_per_million || 0),
+          cacheRead: Number(p.cache_read_cost_per_million || 0),
+          cacheCreation: Number(p.cache_creation_cost_per_million || 0)
+        });
+      }
+
+      for (const r of db.prepare(`
+        SELECT date, app_type, model,
+               SUM(request_count) as reqs, SUM(input_tokens) as inp,
+               SUM(output_tokens) as outp, SUM(cache_read_tokens) as cache_read,
+               SUM(cache_creation_tokens) as cache_create,
+               SUM(CAST(total_cost_usd AS REAL)) as cost
+        FROM usage_daily_rollups
+        GROUP BY date, app_type, model
+      `).all()) {
+        rollupCount += Number(r.reqs || 0);
+        addBucket(r.date, r.app_type, r.model, r.reqs, r.inp, r.outp, r.cache_read, r.cache_create, r.cost);
+      }
+
+      for (const r of db.prepare(`
+        SELECT date(created_at, 'unixepoch', 'localtime') as date,
+               app_type, model,
+               COUNT(*) as reqs, SUM(input_tokens) as inp,
+               SUM(output_tokens) as outp, SUM(cache_read_tokens) as cache_read,
+               SUM(cache_creation_tokens) as cache_create,
+               SUM(CAST(total_cost_usd AS REAL)) as cost
+        FROM proxy_request_logs
+        GROUP BY date, app_type, model
+      `).all()) {
+        proxyCount += Number(r.reqs || 0);
+        addBucket(r.date, r.app_type, r.model, r.reqs, r.inp, r.outp, r.cache_read, r.cache_create, r.cost);
+      }
+
+      for (const d of db.prepare(`SELECT request_id FROM session_usage_dedup WHERE request_id LIKE 'agy:%'`).all()) {
+        dedupAgyIds.add(d.request_id);
+      }
+      for (const r of db.prepare(`SELECT file_path FROM session_log_sync WHERE file_path LIKE '%claude%'`).all()) {
+        syncedClaudeFiles.add(r.file_path.toLowerCase());
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  const walkJsonl = (dir, out = []) => {
+    if (!fs.existsSync(dir)) return out;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name === 'skills-plugin' || ent.name === 'node_modules') continue;
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkJsonl(p, out);
+      else if (ent.name.endsWith('.jsonl')) out.push(p);
+    }
+    return out;
+  };
+
+  for (const cRoot of CLAUDE_DIRS) {
+    if (fs.existsSync(cRoot)) claudeFound = true;
+    for (const jf of walkJsonl(cRoot)) {
+      if (syncedClaudeFiles.has(jf.toLowerCase())) continue;
+      for (const line of fs.readFileSync(jf, 'utf8').split(/\r?\n/)) {
+        if (!line) continue;
+        let obj;
+        try { obj = JSON.parse(line); } catch { continue; }
+        const usage = obj?.message?.usage || obj?.usage;
+        if (!usage || (usage.input_tokens == null && usage.output_tokens == null)) continue;
+        const mod = obj?.message?.model || obj?.model || 'claude-unknown';
+        const tsMs = obj?.timestamp ? Date.parse(obj.timestamp) : NaN;
+        const dateStr = Number.isFinite(tsMs) ? toLocalDateStr(tsMs) : 'unknown';
+        const inp = Number(usage.input_tokens || 0);
+        const outp = Number(usage.output_tokens || 0);
+        const cacheR = Number(usage.cache_read_input_tokens || 0);
+        const cacheC = Number(usage.cache_creation_input_tokens || 0);
+        const rate = lookupPricing(pricingMap, mod);
+        const cost = rate
+          ? ((inp / 1e6) * rate.input + (outp / 1e6) * rate.output + (cacheR / 1e6) * rate.cacheRead + (cacheC / 1e6) * rate.cacheCreation)
+          : 0;
+        const appTag = jf.includes('Claude') && !jf.includes('.claude') ? 'claude-desktop' : 'claude';
+        addBucket(dateStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost);
+      }
+    }
+  }
+
+  let liveAgyExtraRequests = 0;
+  if (fs.existsSync(AGY_BRAIN_ROOT)) {
+    agyBrainOk = true;
+    const convDirs = fs.readdirSync(AGY_BRAIN_ROOT, { withFileTypes: true }).filter(d => d.isDirectory());
+    for (const dir of convDirs) {
+      const convId = dir.name;
+      const logPath = path.join(AGY_BRAIN_ROOT, convId, '.system_generated', 'logs', 'transcript.jsonl');
+      if (!fs.existsSync(logPath)) continue;
+      for (const line of fs.readFileSync(logPath, 'utf8').split(/\r?\n/)) {
+        if (!line) continue;
+        let obj;
+        try { obj = JSON.parse(line); } catch { continue; }
+        if (!obj || (obj.input_tokens == null && obj.output_tokens == null && obj.cache_read_tokens == null)) continue;
+        if (obj.step_index != null && dedupAgyIds.has(`agy:${convId}:${obj.step_index}`)) continue;
+        const tsMs = obj.created_at ? Date.parse(obj.created_at) : NaN;
+        const dateStr = Number.isFinite(tsMs) ? toLocalDateStr(tsMs) : 'unknown';
+        const mod = obj.model || 'unknown';
+        const inp = Number(obj.input_tokens || 0);
+        const cache = Number(obj.cache_read_tokens || 0);
+        const outp = Number(obj.output_tokens || 0);
+        const rate = lookupPricing(pricingMap, mod);
+        const cost = rate
+          ? ((inp / 1e6) * rate.input + (outp / 1e6) * rate.output + (cache / 1e6) * rate.cacheRead)
+          : 0;
+        liveAgyExtraRequests++;
+        addBucket(dateStr, 'agy', mod, 1, inp, outp, cache, 0, cost);
+      }
+    }
+  }
+
+  const rows = [...bucketMap.values()].map(b => ({
+    ...b,
+    costUsd: Number(b.costUsd.toFixed(6))
+  })).sort((a, b) => a.date.localeCompare(b.date) || a.appType.localeCompare(b.appType) || b.costUsd - a.costUsd);
+
+  return {
+    generatedAt: formatNow(),
+    ccDbOk,
+    sources: { ccDbOk, agyBrainOk, claudeFound },
+    stats: {
+      rollupRequests: rollupCount,
+      proxyRequests: proxyCount,
+      liveAgyExtraRequests,
+      bucketCount: rows.length
+    },
+    rows
+  };
+}

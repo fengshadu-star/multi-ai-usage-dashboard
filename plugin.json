@@ -1,0 +1,15 @@
+{
+  "name": "multi-ai-usage-dashboard",
+  "displayName": "多 AI 用量与成本看板",
+  "description": "在 Antigravity 内本地统计并可视化展示 Antigravity、Claude Code/Desktop、WorkBuddy、Codex 与 DeepSeek 的每日用量柱状图、日历热力图、缓存命中率与估算成本。",
+  "version": "1.1.0",
+  "author": "fengshadu-star",
+  "homepage": "https://github.com/fengshadu-star/multi-ai-usage-dashboard",
+  "repository": "https://github.com/fengshadu-star/multi-ai-usage-dashboard",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开多 AI 用量看板，看看最近主要用了哪个软件",
+    "对比 Antigravity、WorkBuddy 和 Claude 的每日花费与 Token",
+    "查看最近 7 天各个模型的消耗明细"
+  ]
+}

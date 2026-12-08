@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>多 AI 用量与成本看板</title>
+  <style>
+    :root {
+      --bg-p: var(--color-background-primary, #ffffff);
+      --bg-s: var(--color-background-secondary, #f8fafc);
+      --bg-t: var(--color-background-tertiary, #f1f5f9);
+      --txt-p: var(--color-text-primary, #0f172a);
+      --txt-s: var(--color-text-secondary, #64748b);
+      --border-c: var(--color-border-primary, #e2e8f0);
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.12);
+      --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+      --card-shadow-hover: 0 6px 18px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px 18px 32px;
+      background: var(--bg-p);
+      color: var(--txt-p);
+      font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 12px; margin-bottom: 14px;
+      padding-bottom: 12px; border-bottom: 1px solid var(--border-c);
+    }
+    .brand-row { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(59, 130, 246, 0.22);
+    }
+    .title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .ver-pill {
+      font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(59, 130, 246, 0.25);
+    }
+    .meta { font-size: 12px; color: var(--txt-s); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; align-items: center; }
+    .src-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 8px; border-radius: 999px; font-size: 11px;
+      background: var(--bg-s); border: 1px solid var(--border-c);
+    }
+    .src-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+    .src-dot.on { background: #10b981; }
+    .src-dot.off { background: #94a3b8; }
+    button, select, input[type="date"] {
+      font-family: inherit; font-size: 12px; color: var(--txt-p);
+      background: var(--bg-s); border: 1px solid var(--border-c);
+      border-radius: 8px; padding: 5px 10px; outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover { border-color: var(--accent); }
+    button:active { transform: scale(0.98); }
+    button.primary {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      border-color: #2563eb; color: #fff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+    }
+    button.primary:hover { filter: brightness(1.06); }
+    button.pill { padding: 4px 11px; border-radius: 999px; }
+    button.pill.active {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+      box-shadow: 0 2px 6px rgba(59, 130, 246, 0.25);
+    }
+    .toolbar {
+      background: var(--bg-s); border: 1px solid var(--border-c); border-radius: 12px;
+      padding: 10px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap;
+      gap: 10px; align-items: center; justify-content: space-between;
+      box-shadow: var(--card-shadow);
+    }
+    .filter-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .filter-label { font-size: 12px; color: var(--txt-s); font-weight: 500; }
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 11px; margin-bottom: 14px;
+    }
+    .kpi {
+      background: var(--bg-s); border: 1px solid var(--border-c);
+      border-radius: 12px; padding: 12px 14px; position: relative; overflow: hidden;
+      box-shadow: var(--card-shadow);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .kpi:hover { transform: translateY(-2px); box-shadow: var(--card-shadow-hover); }
+    .kpi::before {
+      content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+      background: var(--kpi-accent, var(--accent)); opacity: 0.85;
+    }
+    .kpi-label { font-size: 12px; color: var(--txt-s); margin-bottom: 4px; font-weight: 500; }
+    .kpi-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 11px; color: var(--txt-s); margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .section-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 4px 0 8px; font-weight: 600; font-size: 13px;
+    }
+    .section-hint { font-size: 11px; font-weight: 400; color: var(--txt-s); }
+    .app-cards {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 10px; margin-bottom: 14px;
+    }
+    .app-card {
+      background: var(--bg-s); border: 1px solid var(--border-c); border-radius: 12px;
+      padding: 12px 13px; cursor: pointer; position: relative; overflow: hidden;
+      box-shadow: var(--card-shadow);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .app-card:hover { transform: translateY(-2px); box-shadow: var(--card-shadow-hover); }
+    .app-card.selected {
+      border-width: 2px; border-color: var(--app-color, var(--accent));
+      background: color-mix(in srgb, var(--app-color, var(--accent)) 7%, var(--bg-s));
+    }
+    .app-stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+    .app-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; padding-left: 6px; }
+    .app-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .app-share {
+      font-size: 11px; font-weight: 600; color: var(--txt-s);
+      background: var(--bg-t); padding: 1px 7px; border-radius: 999px;
+    }
+    .app-nums { padding-left: 6px; font-variant-numeric: tabular-nums; }
+    .app-cost { font-size: 18px; font-weight: 700; }
+    .app-sub { font-size: 11px; color: var(--txt-s); margin-top: 2px; }
+    .card {
+      background: var(--bg-s); border: 1px solid var(--border-c);
+      border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; min-width: 0;
+      box-shadow: var(--card-shadow);
+    }
+    .card-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 8px; margin-bottom: 11px;
+    }
+    .card-title { font-size: 14px; font-weight: 700; margin: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--txt-s); }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .heatmap-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+    .heatmap-main { flex: 1 1 auto; min-width: 0; overflow-x: auto; padding-bottom: 4px; }
+    .heatmap-side-legend {
+      flex: 0 0 auto; min-width: 152px; padding: 10px 12px;
+      background: var(--bg-t); border: 1px solid var(--border-c); border-radius: 10px;
+      display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+    }
+    .legend-title { font-weight: 600; font-size: 12px; margin-bottom: 2px; color: var(--txt-p); }
+    .legend-row { display: flex; align-items: center; gap: 7px; color: var(--txt-s); white-space: nowrap; }
+    .legend-swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; border: 1px solid rgba(128,128,128,0.25); }
+    .bar-chart-wrap { display: flex; align-items: flex-start; width: 100%; }
+    .bar-yaxis { flex: 0 0 auto; }
+    .bar-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; padding-bottom: 4px; }
+    .stack-bar { transition: opacity 0.14s ease; }
+    .stack-bar:hover { opacity: 0.88; }
+    .heat-cell { transition: opacity 0.12s ease; }
+    .heat-cell:hover { stroke: var(--txt-p); stroke-width: 1.5; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .bar-list { display: flex; flex-direction: column; gap: 10px; }
+    .bar-row-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 4px; }
+    .bar-track {
+      height: 10px; width: 100%; background: var(--bg-t);
+      border: 1px solid var(--border-c); border-radius: 999px; overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .badge {
+      font-size: 11px; padding: 0 6px; border-radius: 999px;
+      background: var(--bg-t); border: 1px solid var(--border-c); color: var(--txt-s);
+    }
+    .table-wrap { overflow: auto; max-height: 420px; border-radius: 8px; border: 1px solid var(--border-c); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border-c); white-space: nowrap; }
+    th {
+      color: var(--txt-s); font-weight: 600; background: var(--bg-t);
+      position: sticky; top: 0; z-index: 1;
+    }
+    tbody tr:hover { background: var(--accent-soft); }
+    td.num, th.num { text-align: right; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .empty { padding: 24px 16px; text-align: center; color: var(--txt-s); }
+    .empty-guide {
+      text-align: left; max-width: 640px; margin: 12px auto 0;
+      padding: 12px 14px; border-radius: 10px; background: var(--bg-t);
+      border: 1px dashed var(--border-c); font-size: 12px; line-height: 1.7;
+    }
+    .banner {
+      background: rgba(239, 68, 68, 0.12); border: 1px solid #ef4444;
+      padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; display: none; font-size: 12px;
+    }
+    .tooltip {
+      position: fixed; pointer-events: none; background: var(--bg-p);
+      border: 1px solid var(--border-c); box-shadow: 0 10px 26px rgba(0,0,0,0.24);
+      padding: 9px 11px; border-radius: 9px; font-size: 12px; z-index: 9999; display: none;
+      font-variant-numeric: tabular-nums; min-width: 185px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand-row">
+      <svg class="brand-icon" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="120" height="120" rx="28" fill="#0F172A" stroke="#334155" stroke-width="4"/>
+        <rect x="24" y="64" width="15" height="36" rx="4" fill="#3B82F6"/>
+        <rect x="24" y="42" width="15" height="18" rx="4" fill="#10B981"/>
+        <rect x="46" y="52" width="15" height="48" rx="4" fill="#3B82F6"/>
+        <rect x="46" y="29" width="15" height="19" rx="4" fill="#8B5CF6"/>
+        <rect x="68" y="70" width="15" height="30" rx="4" fill="#10B981"/>
+        <rect x="68" y="46" width="15" height="20" rx="4" fill="#F59E0B"/>
+        <rect x="90" y="36" width="14" height="64" rx="4" fill="#8B5CF6"/>
+        <circle cx="97" cy="24" r="5" fill="#38BDF8"/>
+      </svg>
+      <div>
+        <div class="title-line">
+          <h1>多 AI 用量与成本看板</h1>
+          <span class="ver-pill">v1.1.0</span>
+        </div>
+        <div class="meta" id="metaInfo">正在读取本地 AI 用量日志...</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <button id="exportCsvBtn" title="导出当前筛选条件下的详细数据为 CSV">导出 CSV</button>
+      <select id="autoRefreshSelect" title="自动刷新频率">
+        <option value="0">自动刷新：关闭</option>
+        <option value="30">自动刷新：每 30 秒</option>
+        <option value="60" selected>自动刷新：每 60 秒</option>
+      </select>
+      <button id="refreshBtn" class="primary">刷新数据</button>
+    </div>
+  </div>
+
+  <div class="banner" id="statusBanner"></div>
+
+  <div class="toolbar">
+    <div class="filter-group">
+      <span class="filter-label">时间范围：</span>
+      <button class="pill active" data-range="all">全部</button>
+      <button class="pill" data-range="today">今天</button>
+      <button class="pill" data-range="7d">近7天</button>
+      <button class="pill" data-range="30d">近30天</button>
+      <input type="date" id="startDate" />
+      <span class="filter-label">至</span>
+      <input type="date" id="endDate" />
+    </div>
+    <div class="filter-group">
+      <select id="appFilter"><option value="__all__">全部软件</option></select>
+      <select id="modelFilter"><option value="__all__">全部模型</option></select>
+      <select id="metricSelect">
+        <option value="tokens_all" selected>按总 Tokens (含缓存)</option>
+        <option value="tokens_fresh">按净 Tokens (不含缓存)</option>
+        <option value="cost">按花费 ($USD)</option>
+        <option value="requests">按请求次数</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="section-head">
+    <span>软件分布与占比</span>
+    <span class="section-hint">点击任意卡片即可筛选 / 取消筛选</span>
+  </div>
+  <div class="app-cards" id="appCards"></div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">每日用量堆叠柱状图（按软件区分颜色）</h2>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button id="scaleToggleBtn" class="pill" title="均衡放大低值可防止单日峰值把平时柱子压得太扁">刻度：均衡放大 (√)</button>
+        <div class="legend" id="appLegend"></div>
+      </div>
+    </div>
+    <div id="dailyBarChart"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">活跃度与消耗日历热力图（近 150 天）</h2>
+    </div>
+    <div class="heatmap-layout">
+      <div class="heatmap-main" id="heatmapChart"></div>
+      <div class="heatmap-side-legend" id="heatLegend"></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card" style="margin-bottom:0">
+      <div class="card-header"><h2 class="card-title">主力模型排行（Top 10）</h2></div>
+      <div id="topModelsBars" class="bar-list"></div>
+    </div>
+    <div class="card" style="margin-bottom:0">
+      <div class="card-header"><h2 class="card-title">Token 构成拆解</h2></div>
+      <div id="tokenBreakdown" class="bar-list"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="card-header">
+      <h2 class="card-title">详细统计明细</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="pill active" data-tab="byAppModel">按软件 × 模型</button>
+        <button class="pill" data-tab="byDayApp">按日期 × 软件</button>
+        <button class="pill" data-tab="byModel">模型总榜</button>
+      </div>
+    </div>
+    <div class="table-wrap" id="tableWrap"></div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+  <!-- INLINE_BUNDLE -->
+</body>
+</html>
