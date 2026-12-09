@@ -1,7 +1,7 @@
 # Multi-AI Usage Dashboard · 多 AI 用量与成本看板
 
-[![GitHub Release](https://img.shields.io/github/v/release/fengshadu-star/multi-ai-usage-dashboard?style=flat-square)](https://github.com/fengshadu-star/multi-ai-usage-dashboard/releases)
-[![Downloads](https://img.shields.io/github/downloads/fengshadu-star/multi-ai-usage-dashboard/total?style=flat-square&color=10b981)](https://github.com/fengshadu-star/multi-ai-usage-dashboard/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/FineWaterAI/multi-ai-usage-dashboard?style=flat-square)](https://github.com/FineWaterAI/multi-ai-usage-dashboard/releases)
+[![Downloads](https://img.shields.io/github/downloads/FineWaterAI/multi-ai-usage-dashboard/total?style=flat-square&color=10b981)](https://github.com/FineWaterAI/multi-ai-usage-dashboard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
 > 在 **Antigravity** 侧边栏/辅助面板中，一键可视化统计并追踪你本机多款 AI 工具的每日 Token 消耗、缓存命中率、日历热力图与估算花费。
@@ -28,12 +28,12 @@
 
 **Windows (PowerShell)：**
 ```powershell
-irm https://raw.githubusercontent.com/fengshadu-star/multi-ai-usage-dashboard/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/FineWaterAI/multi-ai-usage-dashboard/main/install.ps1 | iex
 ```
 
 **macOS / Linux：**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fengshadu-star/multi-ai-usage-dashboard/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/FineWaterAI/multi-ai-usage-dashboard/main/install.sh | bash
 ```
 
 ### 方式二：下载 Release 离线压缩包（免配置、适合分享给朋友）

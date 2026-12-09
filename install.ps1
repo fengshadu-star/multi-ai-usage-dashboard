@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 
 $PluginName = 'multi-ai-usage-dashboard'
-$RepoSlug = 'fengshadu-star/multi-ai-usage-dashboard'
+$RepoSlug = 'FineWaterAI/multi-ai-usage-dashboard'
 $TargetDir = Join-Path $env:USERPROFILE ".gemini\config\plugins\$PluginName"
 
 Write-Host "`n[1/4] 检查 Node.js 运行环境 (需 v22.5+ 以支持内置 node:sqlite)..." -ForegroundColor Cyan

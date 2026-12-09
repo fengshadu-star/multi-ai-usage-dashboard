@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PLUGIN_NAME="multi-ai-usage-dashboard"
-REPO_SLUG="fengshadu-star/multi-ai-usage-dashboard"
+REPO_SLUG="FineWaterAI/multi-ai-usage-dashboard"
 TARGET_DIR="${HOME}/.gemini/config/plugins/${PLUGIN_NAME}"
 
 echo "============================================================"
