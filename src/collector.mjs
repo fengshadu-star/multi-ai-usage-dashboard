@@ -35,9 +35,9 @@ const DEFAULT_PRICING = [
   { match: 'deepseek-chat', input: 0.27, output: 1.1, cacheRead: 0.07, cacheCreation: 0 }
 ];
 
-function toLocalDateStr(ms) {
+function toLocalMinuteStr(ms) {
   const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 function formatNow() {
@@ -59,10 +59,73 @@ function lookupPricing(pricingMap, model) {
 
 export function collectUsage() {
   const bucketMap = new Map();
+  const hourlyMap = new Map();
+  const minuteMap = new Map();
   const dedupAgyIds = new Set();
   const pricingMap = new Map();
 
-  const addBucket = (date, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd) => {
+  const addHourly = (dateStr, hourNum, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd) => {
+    if (!dateStr || dateStr === 'unknown' || !Number.isInteger(hourNum) || hourNum < 0 || hourNum > 23) return;
+    const app = appType || 'unknown';
+    const mod = model || 'unknown';
+    const key = `${dateStr}|${hourNum}|${app}|${mod}`;
+    if (!hourlyMap.has(key)) {
+      hourlyMap.set(key, {
+        date: dateStr,
+        hour: hourNum,
+        appType: app,
+        model: mod,
+        requests: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        costUsd: 0
+      });
+    }
+    const h = hourlyMap.get(key);
+    h.requests += Number(reqs || 0);
+    h.inputTokens += Number(inp || 0);
+    h.outputTokens += Number(outp || 0);
+    h.cacheReadTokens += Number(cacheRead || 0);
+    h.cacheCreationTokens += Number(cacheCreate || 0);
+    h.costUsd += Number(costUsd || 0);
+  };
+
+  const addMinute = (minuteStr, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd) => {
+    if (!minuteStr || minuteStr === 'unknown' || minuteStr.length < 16) return;
+    const app = appType || 'unknown';
+    const mod = model || 'unknown';
+    const dateStr = minuteStr.slice(0, 10);
+    const hourNum = Number(minuteStr.slice(11, 13));
+    if (Number.isInteger(hourNum)) {
+      addHourly(dateStr, hourNum, app, mod, reqs, inp, outp, cacheRead, cacheCreate, costUsd);
+    }
+    const key = `${minuteStr}|${app}|${mod}`;
+    if (!minuteMap.has(key)) {
+      minuteMap.set(key, {
+        time: minuteStr,
+        date: dateStr,
+        appType: app,
+        model: mod,
+        requests: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        costUsd: 0
+      });
+    }
+    const m = minuteMap.get(key);
+    m.requests += Number(reqs || 0);
+    m.inputTokens += Number(inp || 0);
+    m.outputTokens += Number(outp || 0);
+    m.cacheReadTokens += Number(cacheRead || 0);
+    m.cacheCreationTokens += Number(cacheCreate || 0);
+    m.costUsd += Number(costUsd || 0);
+  };
+
+  const addBucket = (date, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd, lastTime) => {
     const app = appType || 'unknown';
     const mod = model || 'unknown';
     const d = date || 'unknown';
@@ -70,6 +133,7 @@ export function collectUsage() {
     if (!bucketMap.has(key)) {
       bucketMap.set(key, {
         date: d,
+        lastTime: lastTime || d,
         appType: app,
         model: mod,
         requests: 0,
@@ -87,6 +151,7 @@ export function collectUsage() {
     b.cacheReadTokens += Number(cacheRead || 0);
     b.cacheCreationTokens += Number(cacheCreate || 0);
     b.costUsd += Number(costUsd || 0);
+    if (lastTime && (!b.lastTime || lastTime > b.lastTime)) b.lastTime = lastTime;
   };
 
   let ccDbOk = false;
@@ -123,11 +188,12 @@ export function collectUsage() {
         GROUP BY date, app_type, model
       `).all()) {
         rollupCount += Number(r.reqs || 0);
-        addBucket(r.date, r.app_type, r.model, r.reqs, r.inp, r.outp, r.cache_read, r.cache_create, r.cost);
+        addBucket(r.date, r.app_type, r.model, r.reqs, r.inp, r.outp, r.cache_read, r.cache_create, r.cost, r.date);
       }
 
       for (const r of db.prepare(`
         SELECT date(created_at, 'unixepoch', 'localtime') as date,
+               strftime('%Y-%m-%d %H:%M', MAX(created_at), 'unixepoch', 'localtime') as last_time,
                app_type, model,
                COUNT(*) as reqs, SUM(input_tokens) as inp,
                SUM(output_tokens) as outp, SUM(cache_read_tokens) as cache_read,
@@ -137,7 +203,62 @@ export function collectUsage() {
         GROUP BY date, app_type, model
       `).all()) {
         proxyCount += Number(r.reqs || 0);
-        addBucket(r.date, r.app_type, r.model, r.reqs, r.inp, r.outp, r.cache_read, r.cache_create, r.cost);
+        addBucket(r.date, r.app_type, r.model, r.reqs, r.inp, r.outp, r.cache_read, r.cache_create, r.cost, r.last_time);
+      }
+
+      // Full hourly breakdown across ALL proxy_request_logs (never truncated!)
+      for (const r of db.prepare(`
+        SELECT date(created_at, 'unixepoch', 'localtime') as date_str,
+               CAST(strftime('%H', created_at, 'unixepoch', 'localtime') AS INTEGER) as hour_num,
+               app_type, model,
+               COUNT(*) as reqs, SUM(input_tokens) as inp,
+               SUM(output_tokens) as outp, SUM(cache_read_tokens) as cache_read,
+               SUM(cache_creation_tokens) as cache_create,
+               SUM(CAST(total_cost_usd AS REAL)) as cost
+        FROM proxy_request_logs
+        GROUP BY date_str, hour_num, app_type, model
+      `).all()) {
+        addHourly(r.date_str, Number(r.hour_num), r.app_type, r.model, r.reqs, r.inp, r.outp, r.cache_read, r.cache_create, r.cost);
+      }
+
+      // Recent minute-level detail rows (skip addHourly inside addMinute for proxy rows since already added above)
+      for (const r of db.prepare(`
+        SELECT strftime('%Y-%m-%d %H:%M', created_at, 'unixepoch', 'localtime') as minute_str,
+               app_type, model,
+               COUNT(*) as reqs, SUM(input_tokens) as inp,
+               SUM(output_tokens) as outp, SUM(cache_read_tokens) as cache_read,
+               SUM(cache_creation_tokens) as cache_create,
+               SUM(CAST(total_cost_usd AS REAL)) as cost
+        FROM proxy_request_logs
+        GROUP BY minute_str, app_type, model
+        ORDER BY minute_str DESC
+        LIMIT 500
+      `).all()) {
+        if (!r.minute_str) continue;
+        const app = r.app_type || 'unknown';
+        const mod = r.model || 'unknown';
+        const key = `${r.minute_str}|${app}|${mod}`;
+        if (!minuteMap.has(key)) {
+          minuteMap.set(key, {
+            time: r.minute_str,
+            date: r.minute_str.slice(0, 10),
+            appType: app,
+            model: mod,
+            requests: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            cacheReadTokens: 0,
+            cacheCreationTokens: 0,
+            costUsd: 0
+          });
+        }
+        const m = minuteMap.get(key);
+        m.requests += Number(r.reqs || 0);
+        m.inputTokens += Number(r.inp || 0);
+        m.outputTokens += Number(r.outp || 0);
+        m.cacheReadTokens += Number(r.cache_read || 0);
+        m.cacheCreationTokens += Number(r.cache_create || 0);
+        m.costUsd += Number(r.cost || 0);
       }
 
       for (const d of db.prepare(`SELECT request_id FROM session_usage_dedup WHERE request_id LIKE 'agy:%'`).all()) {
@@ -174,7 +295,8 @@ export function collectUsage() {
         if (!usage || (usage.input_tokens == null && usage.output_tokens == null)) continue;
         const mod = obj?.message?.model || obj?.model || 'claude-unknown';
         const tsMs = obj?.timestamp ? Date.parse(obj.timestamp) : NaN;
-        const dateStr = Number.isFinite(tsMs) ? toLocalDateStr(tsMs) : 'unknown';
+        const minuteStr = Number.isFinite(tsMs) ? toLocalMinuteStr(tsMs) : 'unknown';
+        const dateStr = minuteStr !== 'unknown' ? minuteStr.slice(0, 10) : 'unknown';
         const inp = Number(usage.input_tokens || 0);
         const outp = Number(usage.output_tokens || 0);
         const cacheR = Number(usage.cache_read_input_tokens || 0);
@@ -184,7 +306,8 @@ export function collectUsage() {
           ? ((inp / 1e6) * rate.input + (outp / 1e6) * rate.output + (cacheR / 1e6) * rate.cacheRead + (cacheC / 1e6) * rate.cacheCreation)
           : 0;
         const appTag = jf.includes('Claude') && !jf.includes('.claude') ? 'claude-desktop' : 'claude';
-        addBucket(dateStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost);
+        addBucket(dateStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost, minuteStr);
+        addMinute(minuteStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost);
       }
     }
   }
@@ -202,9 +325,9 @@ export function collectUsage() {
         let obj;
         try { obj = JSON.parse(line); } catch { continue; }
         if (!obj || (obj.input_tokens == null && obj.output_tokens == null && obj.cache_read_tokens == null)) continue;
-        if (obj.step_index != null && dedupAgyIds.has(`agy:${convId}:${obj.step_index}`)) continue;
         const tsMs = obj.created_at ? Date.parse(obj.created_at) : NaN;
-        const dateStr = Number.isFinite(tsMs) ? toLocalDateStr(tsMs) : 'unknown';
+        const minuteStr = Number.isFinite(tsMs) ? toLocalMinuteStr(tsMs) : 'unknown';
+        const dateStr = minuteStr !== 'unknown' ? minuteStr.slice(0, 10) : 'unknown';
         const mod = obj.model || 'unknown';
         const inp = Number(obj.input_tokens || 0);
         const cache = Number(obj.cache_read_tokens || 0);
@@ -213,8 +336,29 @@ export function collectUsage() {
         const cost = rate
           ? ((inp / 1e6) * rate.input + (outp / 1e6) * rate.output + (cache / 1e6) * rate.cacheRead)
           : 0;
-        liveAgyExtraRequests++;
-        addBucket(dateStr, 'agy', mod, 1, inp, outp, cache, 0, cost);
+
+        const isDedupedInCcSwitch = obj.step_index != null && dedupAgyIds.has(`agy:${convId}:${obj.step_index}`);
+        if (!isDedupedInCcSwitch) {
+          liveAgyExtraRequests++;
+          addBucket(dateStr, 'agy', mod, 1, inp, outp, cache, 0, cost, minuteStr);
+          addMinute(minuteStr, 'agy', mod, 1, inp, outp, cache, 0, cost);
+        } else if (minuteStr !== 'unknown') {
+          // NOTE: cc-switch syncs Antigravity turns into usage_daily_rollups (daily only, NOT proxy_request_logs),
+          // so we always populate hourlyMap & minuteMap from transcript.jsonl to guarantee 100% accurate 24-hour breakdown!
+          const hourNum = Number(minuteStr.slice(11, 13));
+          if (Number.isInteger(hourNum)) {
+            addHourly(dateStr, hourNum, 'agy', mod, 1, inp, outp, cache, 0, cost);
+          }
+          const mKey = `${minuteStr}|agy|${mod}`;
+          if (!minuteMap.has(mKey)) {
+            minuteMap.set(mKey, {
+              time: minuteStr, date: dateStr, appType: 'agy', model: mod,
+              requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0
+            });
+          }
+          const m = minuteMap.get(mKey);
+          m.requests += 1; m.inputTokens += inp; m.outputTokens += outp; m.cacheReadTokens += cache; m.costUsd += cost;
+        }
       }
     }
   }
@@ -223,6 +367,16 @@ export function collectUsage() {
     ...b,
     costUsd: Number(b.costUsd.toFixed(6))
   })).sort((a, b) => a.date.localeCompare(b.date) || a.appType.localeCompare(b.appType) || b.costUsd - a.costUsd);
+
+  const hourlyRows = [...hourlyMap.values()].map(h => ({
+    ...h,
+    costUsd: Number(h.costUsd.toFixed(6))
+  })).sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour || b.costUsd - a.costUsd);
+
+  const minuteRows = [...minuteMap.values()].map(m => ({
+    ...m,
+    costUsd: Number(m.costUsd.toFixed(6))
+  })).sort((a, b) => b.time.localeCompare(a.time) || b.costUsd - a.costUsd).slice(0, 500);
 
   return {
     generatedAt: formatNow(),
@@ -234,6 +388,8 @@ export function collectUsage() {
       liveAgyExtraRequests,
       bucketCount: rows.length
     },
-    rows
+    rows,
+    hourlyRows,
+    minuteRows
   };
 }

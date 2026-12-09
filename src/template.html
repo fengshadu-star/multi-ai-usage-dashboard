@@ -215,7 +215,7 @@
       <div>
         <div class="title-line">
           <h1>多 AI 用量与成本看板</h1>
-          <span class="ver-pill">v1.1.0</span>
+          <span class="ver-pill">v1.2.0</span>
         </div>
         <div class="meta" id="metaInfo">正在读取本地 AI 用量日志...</div>
       </div>
@@ -266,9 +266,9 @@
 
   <div class="card">
     <div class="card-header">
-      <h2 class="card-title">每日用量堆叠柱状图（按软件区分颜色）</h2>
+      <h2 class="card-title" id="barChartTitle">每日用量堆叠柱状图（按软件区分颜色）</h2>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <button id="scaleToggleBtn" class="pill" title="均衡放大低值可防止单日峰值把平时柱子压得太扁">刻度：均衡放大 (√)</button>
+        <button id="scaleToggleBtn" class="pill" title="均衡放大低值可防止峰值把平时柱子压得太扁">刻度：均衡放大 (√)</button>
         <div class="legend" id="appLegend"></div>
       </div>
     </div>
@@ -277,7 +277,7 @@
 
   <div class="card">
     <div class="card-header">
-      <h2 class="card-title">活跃度与消耗日历热力图（近 150 天）</h2>
+      <h2 class="card-title" id="heatmapTitle">活跃度与消耗日历热力图（近 150 天）</h2>
     </div>
     <div class="heatmap-layout">
       <div class="heatmap-main" id="heatmapChart"></div>
@@ -301,6 +301,7 @@
       <h2 class="card-title">详细统计明细</h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button class="pill active" data-tab="byAppModel">按软件 × 模型</button>
+        <button class="pill" data-tab="byMinute">分时明细 (时:分)</button>
         <button class="pill" data-tab="byDayApp">按日期 × 软件</button>
         <button class="pill" data-tab="byModel">模型总榜</button>
       </div>
