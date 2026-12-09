@@ -25,8 +25,9 @@ const MODEL_PALETTE = [
 let rawData = null;
 let activeTab = 'byAppModel';
 let useSqrtScale = false;
+let singleDayGroupBy = 'model';
 
-const app = new App({ name: '多 AI 用量看板', version: '1.2.0' }, {});
+const app = new App({ name: '多 AI 用量看板', version: '1.2.1' }, {});
 
 function getAppMeta(appType) {
   if (APP_META[appType]) return APP_META[appType];
@@ -175,7 +176,7 @@ function populateFilters() {
   if (apps.includes(prevApp)) appSel.value = prevApp;
 
   const models = [...new Set(rawData.rows.map(r => r.model))].sort();
-  modSel.innerHTML = `<option value="__all__">全部模型 (${models.length})</option>` +
+  modSel.innerHTML = `<option value="__all__">全部模型大类 (${models.length})</option>` +
     models.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
   if (models.includes(prevMod)) modSel.value = prevMod;
 }
@@ -282,15 +283,19 @@ function render() {
 
   const barTitleEl = document.getElementById('barChartTitle');
   const heatTitleEl = document.getElementById('heatmapTitle');
+  const groupToggleBtn = document.getElementById('hourGroupToggleBtn');
   if (singleDay) {
     const isToday = singleDay === localDateStr(new Date());
     const dayLabel = isToday ? `今日 (${singleDay})` : singleDay;
-    if (barTitleEl) barTitleEl.textContent = `${dayLabel} 24 小时分时用量柱状图（按模型区分颜色）`;
+    if (groupToggleBtn) groupToggleBtn.style.display = 'inline-block';
+    const groupLabel = singleDayGroupBy === 'app' ? '四大软件' : '模型大类';
+    if (barTitleEl) barTitleEl.textContent = `${dayLabel} 24 小时分时用量柱状图（按${groupLabel}区分颜色）`;
     if (heatTitleEl) heatTitleEl.textContent = `${dayLabel} 24 小时活跃度与消耗热力图`;
     const hRows = getFilteredHourlyRows(singleDay);
     renderHourlyModelBars(hRows, singleDay, metric);
     renderHourlyHeatmap(hRows, singleDay, metric);
   } else {
+    if (groupToggleBtn) groupToggleBtn.style.display = 'none';
     if (barTitleEl) barTitleEl.textContent = '每日用量堆叠柱状图（按软件区分颜色）';
     if (heatTitleEl) heatTitleEl.textContent = '活跃度与消耗日历热力图（近 150 天）';
     renderDailyStackedBars(rows, metric);
@@ -368,12 +373,13 @@ function renderHourlyModelBars(hourlyRows, targetDate, metric) {
     if (h < 0 || h > 23) return;
     const val = rowMetric(r, metric);
     if (val <= 0) return;
-    modelTotals.set(r.model, (modelTotals.get(r.model) || 0) + val);
+    const grpKey = singleDayGroupBy === 'app' ? r.appType : r.model;
+    modelTotals.set(grpKey, (modelTotals.get(grpKey) || 0) + val);
     const hm = hourMap.get(h);
-    if (!hm.has(r.model)) {
-      hm.set(r.model, { val: 0, cost: 0, reqs: 0, tokens: 0, apps: new Set() });
+    if (!hm.has(grpKey)) {
+      hm.set(grpKey, { val: 0, cost: 0, reqs: 0, tokens: 0, apps: new Set() });
     }
-    const slot = hm.get(r.model);
+    const slot = hm.get(grpKey);
     slot.val += val;
     slot.cost += r.costUsd;
     slot.reqs += r.requests;
@@ -382,7 +388,14 @@ function renderHourlyModelBars(hourlyRows, targetDate, metric) {
   });
 
   const modelOrder = [...modelTotals.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
-  const colorMap = buildModelColorMap(modelOrder);
+  const colorMap = new Map();
+  if (singleDayGroupBy === 'app') {
+    modelOrder.forEach(a => colorMap.set(a, getAppMeta(a).color));
+  } else {
+    const built = buildModelColorMap(modelOrder);
+    built.forEach((v, k) => colorMap.set(k, v));
+  }
+  const grpLabel = (k) => singleDayGroupBy === 'app' ? getAppMeta(k).short : k;
 
   if (!modelOrder.length) {
     wrap.innerHTML = `<div class="empty">${escapeHtml(targetDate)} 暂无分时用量记录（早期归档数据仅保留按日汇总）</div>`;
@@ -392,7 +405,7 @@ function renderHourlyModelBars(hourlyRows, targetDate, metric) {
 
   legend.innerHTML = modelOrder.map(mod => {
     const c = colorMap.get(mod);
-    return `<span class="legend-item"><span class="dot" style="background:${c}"></span>${escapeHtml(mod)}</span>`;
+    return `<span class="legend-item"><span class="dot" style="background:${c}"></span>${escapeHtml(grpLabel(mod))}</span>`;
   }).join('');
 
   let maxHour = 0;
@@ -500,7 +513,7 @@ function renderHourlyModelBars(hourlyRows, targetDate, metric) {
           const c = colorMap.get(mod);
           const pct = total ? ((slot.val / total) * 100).toFixed(0) : '0';
           return `<div style="display:flex;justify-content:space-between;gap:12px;margin:2px 0;">
-            <span><span class="dot" style="background:${c};margin-right:5px;"></span>${escapeHtml(mod)}</span>
+            <span><span class="dot" style="background:${c};margin-right:5px;"></span>${escapeHtml(grpLabel(mod))}</span>
             <b>${escapeHtml(fmtMetric(slot.val, metric))} <span style="opacity:0.65;font-weight:400">(${pct}%)</span></b>
           </div>`;
         }).join('')}
@@ -666,7 +679,7 @@ function renderHourlyHeatmap(hourlyRows, targetDate, metric) {
         const topMods = [...info.models.entries()].sort((a, b) => b[1] - a[1]).map(([mod, v]) => {
           const c = colorMap.get(mod) || '#3b82f6';
           return `<div style="display:flex;justify-content:space-between;gap:10px;margin:2px 0;">
-            <span><span class="dot" style="background:${c};margin-right:5px;"></span>${escapeHtml(mod)}</span>
+            <span><span class="dot" style="background:${c};margin-right:5px;"></span>${escapeHtml(grpLabel(mod))}</span>
             <b>${escapeHtml(fmtMetric(v, metric))}</b>
           </div>`;
         }).join('');
@@ -1194,6 +1207,11 @@ document.getElementById('endDate').addEventListener('change', () => { document.q
 document.getElementById('appFilter').addEventListener('change', render);
 document.getElementById('modelFilter').addEventListener('change', render);
 document.getElementById('metricSelect').addEventListener('change', render);
+document.getElementById('hourGroupToggleBtn').addEventListener('click', (e) => {
+  singleDayGroupBy = singleDayGroupBy === 'model' ? 'app' : 'model';
+  e.target.textContent = singleDayGroupBy === 'model' ? '分组：按模型大类' : '分组：按四大软件';
+  render();
+});
 document.getElementById('scaleToggleBtn').addEventListener('click', (e) => {
   useSqrtScale = !useSqrtScale;
   e.target.textContent = useSqrtScale ? '刻度：非线性压缩 (√)' : '刻度：标准等距比例';

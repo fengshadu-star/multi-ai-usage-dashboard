@@ -13,7 +13,7 @@
 - **多工具统一聚合**：自动扫描并汇总 **Antigravity**、**Claude Code / Claude Desktop**，以及 **CC Switch**（WorkBuddy、Codex / ChatGPT、DeepSeek Harness 等）的本地用量日志。
 - **每日 / 单日 24 小时双模式柱状图**：查看「全部 / 近7天 / 近30天」时展示按软件分色的每日堆叠柱状图；点击「今天」（或点击任意单日柱子下钻）时自动切换为 **当日 24 小时分时柱状图（按不同模型区分颜色）**，支持「均衡放大 ($\sqrt{x}$)」与「线性比例」一键切换。
 - **日历热力图 & 单日 24 小时时段热力图联动**：多日视图下展示近 150 天活跃度日历热力图；单日/今日视图下自动变为 **凌晨/上午/下午/晚上 24 小时时段热力格子**（内嵌各小时主力模型彩色占比条）。
-- **深度明细与一键导出**：提供 Top 10 主力模型排行、Token 构成拆解（Input / Output / Cache Read / Cache Creation）、多维度明细表及 **CSV 一键导出**。
+- **深度明细与一键导出**：自动将同一模型家族（如 `Gemini 4` 高/中/低思考档位、`Claude`、`Codex (GPT)` 等）归并为清晰大类，提供 Top 10 主力模型排行、Token 构成拆解与 **CSV 一键导出**。
 - **100% 本地隐私安全**：所有数据均只在本地只读解析（`node:sqlite` + 本地 `.jsonl` 日志），内置主流模型定价兜底表，**绝不上传任何对话或用量记录**。
 
 ---
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/fengshadu-star/multi-ai-usage-dashb
 ```
 
 ### 方式二：下载 Release 离线压缩包（免配置、适合分享给朋友）
-1. 前往本仓库右侧 **Releases** 页面下载最新的 `multi-ai-usage-dashboard-v1.1.0-win.zip`（或朋友转发给你的 `.zip` 安装包）；
+1. 前往本仓库右侧 **Releases** 页面下载最新的 `multi-ai-usage-dashboard-v1.2.1.zip`（或朋友转发给你的 `.zip` 安装包）；
 2. 解压到任意文件夹；
 3. **Windows 用户直接双击运行 `一键安装.bat`**（macOS/Linux 用户运行 `bash install.sh`）即可自动安装完毕！
 

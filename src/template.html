@@ -215,7 +215,7 @@
       <div>
         <div class="title-line">
           <h1>多 AI 用量与成本看板</h1>
-          <span class="ver-pill">v1.2.0</span>
+          <span class="ver-pill">v1.2.1</span>
         </div>
         <div class="meta" id="metaInfo">正在读取本地 AI 用量日志...</div>
       </div>
@@ -246,7 +246,7 @@
     </div>
     <div class="filter-group">
       <select id="appFilter"><option value="__all__">全部软件</option></select>
-      <select id="modelFilter"><option value="__all__">全部模型</option></select>
+      <select id="modelFilter"><option value="__all__">全部模型大类</option></select>
       <select id="metricSelect">
         <option value="tokens_all" selected>按总 Tokens (含缓存)</option>
         <option value="tokens_fresh">按净 Tokens (不含缓存)</option>
@@ -268,6 +268,7 @@
     <div class="card-header">
       <h2 class="card-title" id="barChartTitle">每日用量堆叠柱状图（按软件区分颜色）</h2>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button id="hourGroupToggleBtn" class="pill" style="display:none" title="切换单日分时柱状图按模型大类或四大软件分色">分组：按模型大类</button>
         <button id="scaleToggleBtn" class="pill" title="默认标准等距比例（每格差值严格相等，真实反映差异）；点击可切换非线性压缩">刻度：标准等距比例</button>
         <div class="legend" id="appLegend"></div>
       </div>
@@ -287,7 +288,7 @@
 
   <div class="grid-2">
     <div class="card" style="margin-bottom:0">
-      <div class="card-header"><h2 class="card-title">主力模型排行（Top 10）</h2></div>
+      <div class="card-header"><h2 class="card-title">主力模型大类排行（Top 10）</h2><span class="section-hint">已合并高/中/低档位与子版本</span></div>
       <div id="topModelsBars" class="bar-list"></div>
     </div>
     <div class="card" style="margin-bottom:0">
@@ -300,10 +301,10 @@
     <div class="card-header">
       <h2 class="card-title">详细统计明细</h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="pill active" data-tab="byAppModel">按软件 × 模型</button>
+        <button class="pill active" data-tab="byAppModel">按软件 × 模型大类</button>
         <button class="pill" data-tab="byMinute">分时明细 (时:分)</button>
         <button class="pill" data-tab="byDayApp">按日期 × 软件</button>
-        <button class="pill" data-tab="byModel">模型总榜</button>
+        <button class="pill" data-tab="byModel">模型大类总榜</button>
       </div>
     </div>
     <div class="table-wrap" id="tableWrap"></div>

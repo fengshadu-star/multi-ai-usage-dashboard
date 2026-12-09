@@ -45,6 +45,25 @@ function formatNow() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
 }
 
+function normalizeModelCategory(rawModel) {
+  const s = String(rawModel || '').trim();
+  const lower = s.toLowerCase();
+  if (!lower || lower === 'unknown') return '未知模型';
+  if (lower.startsWith('gemini-4') || /^gemini[\s_-]*4\b/.test(lower)) return 'Gemini 4';
+  if (lower.startsWith('gemini-3') || /^gemini[\s_-]*3\b/.test(lower)) return 'Gemini 3';
+  if (lower.startsWith('gemini-2.5') || /^gemini[\s_-]*2\.5\b/.test(lower)) return 'Gemini 2.5';
+  if (lower.includes('gemini')) return 'Gemini';
+  if (lower.includes('claude')) return 'Claude';
+  if (lower.includes('codex') || /^gpt[-_\s]/.test(lower) || /^o[134](-|$)/.test(lower)) return 'Codex (GPT)';
+  if (lower.includes('deepseek')) return 'DeepSeek';
+  if (/^(hy|hunyuan)/.test(lower)) return '混元 (Hunyuan)';
+  if (lower.startsWith('glm')) return 'GLM (智谱)';
+  if (lower.includes('kimi')) return 'Kimi';
+  if (lower.includes('minimax')) return 'MiniMax';
+  if (lower.includes('grok')) return 'Grok';
+  return s.replace(/-(tiered-)?(x?high|medium|low|minimal|fast|preview|free)$/i, '');
+}
+
 function lookupPricing(pricingMap, model) {
   if (!model) return null;
   if (pricingMap.has(model)) return pricingMap.get(model);
@@ -67,7 +86,7 @@ export function collectUsage() {
   const addHourly = (dateStr, hourNum, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd) => {
     if (!dateStr || dateStr === 'unknown' || !Number.isInteger(hourNum) || hourNum < 0 || hourNum > 23) return;
     const app = appType || 'unknown';
-    const mod = model || 'unknown';
+    const mod = normalizeModelCategory(model);
     const key = `${dateStr}|${hourNum}|${app}|${mod}`;
     if (!hourlyMap.has(key)) {
       hourlyMap.set(key, {
@@ -95,7 +114,7 @@ export function collectUsage() {
   const addMinute = (minuteStr, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd) => {
     if (!minuteStr || minuteStr === 'unknown' || minuteStr.length < 16) return;
     const app = appType || 'unknown';
-    const mod = model || 'unknown';
+    const mod = normalizeModelCategory(model);
     const dateStr = minuteStr.slice(0, 10);
     const hourNum = Number(minuteStr.slice(11, 13));
     if (Number.isInteger(hourNum)) {
@@ -127,7 +146,7 @@ export function collectUsage() {
 
   const addBucket = (date, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd, lastTime) => {
     const app = appType || 'unknown';
-    const mod = model || 'unknown';
+    const mod = normalizeModelCategory(model);
     const d = date || 'unknown';
     const key = `${d}|${app}|${mod}`;
     if (!bucketMap.has(key)) {
@@ -236,7 +255,7 @@ export function collectUsage() {
       `).all()) {
         if (!r.minute_str) continue;
         const app = r.app_type || 'unknown';
-        const mod = r.model || 'unknown';
+        const mod = normalizeModelCategory(r.model);
         const key = `${r.minute_str}|${app}|${mod}`;
         if (!minuteMap.has(key)) {
           minuteMap.set(key, {
@@ -305,7 +324,7 @@ export function collectUsage() {
         const cost = rate
           ? ((inp / 1e6) * rate.input + (outp / 1e6) * rate.output + (cacheR / 1e6) * rate.cacheRead + (cacheC / 1e6) * rate.cacheCreation)
           : 0;
-        const appTag = jf.includes('Claude') && !jf.includes('.claude') ? 'claude-desktop' : 'claude';
+        const appTag = 'claude';
         addBucket(dateStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost, minuteStr);
         addMinute(minuteStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost);
       }
@@ -349,10 +368,11 @@ export function collectUsage() {
           if (Number.isInteger(hourNum)) {
             addHourly(dateStr, hourNum, 'agy', mod, 1, inp, outp, cache, 0, cost);
           }
-          const mKey = `${minuteStr}|agy|${mod}`;
+          const normMod = normalizeModelCategory(mod);
+          const mKey = `${minuteStr}|agy|${normMod}`;
           if (!minuteMap.has(mKey)) {
             minuteMap.set(mKey, {
-              time: minuteStr, date: dateStr, appType: 'agy', model: mod,
+              time: minuteStr, date: dateStr, appType: 'agy', model: normMod,
               requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0
             });
           }

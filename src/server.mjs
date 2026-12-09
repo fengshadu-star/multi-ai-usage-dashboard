@@ -11,7 +11,7 @@ const APP_HTML_PATH = path.resolve(__dirname, '..', 'dist', 'app.html');
 const APP_URI = 'ui://multi-ai-usage-dashboard/app.html';
 
 const server = new McpServer(
-  { name: 'multi-ai-usage-dashboard', version: '1.1.0' },
+  { name: 'multi-ai-usage-dashboard', version: '1.2.1' },
   { capabilities: { resources: {}, tools: {} } }
 );
 
