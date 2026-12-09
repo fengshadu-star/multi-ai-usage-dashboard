@@ -24,7 +24,7 @@ const MODEL_PALETTE = [
 
 let rawData = null;
 let activeTab = 'byAppModel';
-let useSqrtScale = true;
+let useSqrtScale = false;
 
 const app = new App({ name: '多 AI 用量看板', version: '1.2.0' }, {});
 
@@ -85,6 +85,48 @@ function fmtMetric(val, metric) {
   if (metric === 'cost') return '$' + Number(val || 0).toFixed(2);
   if (metric === 'requests') return fmt(Math.round(val)) + ' 次';
   return fmtCompact(Math.round(val));
+}
+
+// Compute clean, strictly equal-step integer axis ticks (4 intervals, e.g. 0, 40M, 80M, 120M, 160M)
+function computeNiceLinearScale(maxVal, metric) {
+  const safeMax = Math.max(Number(maxVal || 0), metric === 'cost' ? 0.04 : 4);
+  const steps = 4;
+  const rawStep = safeMax / steps;
+  const exp = Math.floor(Math.log10(rawStep));
+  const base = Math.pow(10, exp);
+  const frac = rawStep / base;
+  const niceMultipliers = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  let mult = 10;
+  for (const m of niceMultipliers) {
+    if (frac <= m + 1e-9) { mult = m; break; }
+  }
+  let step = mult * base;
+  if (metric !== 'cost') {
+    step = Math.max(1, Math.ceil(step));
+  }
+  return { step, axisMax: step * steps, steps };
+}
+
+function fmtAxisTick(val, metric) {
+  val = Number(val || 0);
+  if (val === 0) return metric === 'cost' ? '$0' : '0';
+  if (metric === 'cost') {
+    return Number.isInteger(val) ? '$' + val : '$' + val.toFixed(val < 1 ? 2 : 1).replace(/\.0$/, '');
+  }
+  if (metric === 'requests') return fmt(Math.round(val)) + ' 次';
+  if (val >= 1e8) {
+    const yi = val / 1e8;
+    return (Number.isInteger(yi) ? yi : Number(yi.toFixed(2))) + '亿';
+  }
+  if (val >= 1e6) {
+    const m = val / 1e6;
+    return (Number.isInteger(m) ? m : Number(m.toFixed(1))) + 'M';
+  }
+  if (val >= 1e4) {
+    const w = val / 1e4;
+    return (Number.isInteger(w) ? w : Number(w.toFixed(1))) + '万';
+  }
+  return Math.round(val).toLocaleString('zh-CN');
 }
 
 function getSingleSelectedDay() {
@@ -363,8 +405,10 @@ function renderHourlyModelBars(hourlyRows, targetDate, metric) {
   }
   maxHour = Math.max(maxHour, 1e-6);
 
+  const niceScale = computeNiceLinearScale(maxHour, metric);
+  const topVal = useSqrtScale ? maxHour : niceScale.axisMax;
   const scaleY = (v) => useSqrtScale ? Math.sqrt(Math.max(0, v)) : Math.max(0, v);
-  const maxScaled = Math.max(scaleY(maxHour), 1e-6);
+  const maxScaled = Math.max(scaleY(topVal), 1e-6);
 
   const barW = 24;
   const gap = 8;
@@ -378,9 +422,15 @@ function renderHourlyModelBars(hourlyRows, targetDate, metric) {
   let grid = '';
   for (let i = 0; i <= 4; i++) {
     const y = padT + (plotH * i) / 4;
-    const scaledTick = maxScaled * (1 - i / 4);
-    const val = useSqrtScale ? (scaledTick * scaledTick) : scaledTick;
-    axisSvg += `<text x="${axisW - 8}" y="${y + 4}" text-anchor="end" fill="currentColor" fill-opacity="0.72" font-size="11">${escapeHtml(fmtMetric(val, metric))}</text>`;
+    let val;
+    if (useSqrtScale) {
+      const scaledTick = maxScaled * (1 - i / 4);
+      val = scaledTick * scaledTick;
+    } else {
+      val = niceScale.step * (4 - i);
+    }
+    const tickText = useSqrtScale ? fmtMetric(val, metric) : fmtAxisTick(val, metric);
+    axisSvg += `<text x="${axisW - 8}" y="${y + 4}" text-anchor="end" fill="currentColor" fill-opacity="0.72" font-size="11">${escapeHtml(tickText)}</text>`;
     axisSvg += `<line x1="${axisW - 4}" y1="${y}" x2="${axisW}" y2="${y}" stroke="currentColor" stroke-opacity="0.25" />`;
     grid += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="currentColor" stroke-opacity="0.14" stroke-dasharray="3 3" />`;
   }
@@ -666,8 +716,10 @@ function renderDailyStackedBars(rows, metric) {
   }
   maxDay = Math.max(maxDay, 1e-6);
 
+  const niceScale = computeNiceLinearScale(maxDay, metric);
+  const topVal = useSqrtScale ? maxDay : niceScale.axisMax;
   const scaleY = (v) => useSqrtScale ? Math.sqrt(Math.max(0, v)) : Math.max(0, v);
-  const maxScaled = Math.max(scaleY(maxDay), 1e-6);
+  const maxScaled = Math.max(scaleY(topVal), 1e-6);
 
   const barW = Math.max(18, Math.min(40, Math.floor(760 / Math.max(dates.length, 1))));
   const gap = Math.max(6, Math.min(14, Math.floor(barW * 0.35)));
@@ -681,9 +733,15 @@ function renderDailyStackedBars(rows, metric) {
   let grid = '';
   for (let i = 0; i <= 4; i++) {
     const y = padT + (plotH * i) / 4;
-    const scaledTick = maxScaled * (1 - i / 4);
-    const val = useSqrtScale ? (scaledTick * scaledTick) : scaledTick;
-    axisSvg += `<text x="${axisW - 8}" y="${y + 4}" text-anchor="end" fill="currentColor" fill-opacity="0.72" font-size="11">${escapeHtml(fmtMetric(val, metric))}</text>`;
+    let val;
+    if (useSqrtScale) {
+      const scaledTick = maxScaled * (1 - i / 4);
+      val = scaledTick * scaledTick;
+    } else {
+      val = niceScale.step * (4 - i);
+    }
+    const tickText = useSqrtScale ? fmtMetric(val, metric) : fmtAxisTick(val, metric);
+    axisSvg += `<text x="${axisW - 8}" y="${y + 4}" text-anchor="end" fill="currentColor" fill-opacity="0.72" font-size="11">${escapeHtml(tickText)}</text>`;
     axisSvg += `<line x1="${axisW - 4}" y1="${y}" x2="${axisW}" y2="${y}" stroke="currentColor" stroke-opacity="0.25" />`;
     grid += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="currentColor" stroke-opacity="0.14" stroke-dasharray="3 3" />`;
   }
@@ -1138,7 +1196,7 @@ document.getElementById('modelFilter').addEventListener('change', render);
 document.getElementById('metricSelect').addEventListener('change', render);
 document.getElementById('scaleToggleBtn').addEventListener('click', (e) => {
   useSqrtScale = !useSqrtScale;
-  e.target.textContent = useSqrtScale ? '刻度：均衡放大 (√)' : '刻度：线性原比例';
+  e.target.textContent = useSqrtScale ? '刻度：非线性压缩 (√)' : '刻度：标准等距比例';
   render();
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
