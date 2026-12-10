@@ -1,15 +1,15 @@
 {
-  "name": "multi-ai-usage-dashboard",
-  "displayName": "多 AI 用量与成本看板",
-  "description": "在 Antigravity 内本地统计并可视化展示 Antigravity、Claude Code/Desktop、WorkBuddy、Codex 与 DeepSeek 的每日用量柱状图、日历热力图、缓存命中率与估算成本。",
-  "version": "1.2.1",
-  "author": "FineWater",
-  "homepage": "https://github.com/FineWaterAI/multi-ai-usage-dashboard",
-  "repository": "https://github.com/FineWaterAI/multi-ai-usage-dashboard",
+  "name": "ai-bill-box",
+  "displayName": "AIBillBox · AI 账单盒",
+  "description": "自动汇总 Antigravity、Claude、WorkBuddy、Codex、DeepSeek 的本地 AI 账单看板：一屏看清每日与 24 小时各时段 Token 消耗、缓存命中率与官方单价估算花费。",
+  "version": "1.2.2",
+  "author": "FineWaterAI",
+  "homepage": "https://github.com/FineWaterAI/ai-bill-box",
+  "repository": "https://github.com/FineWaterAI/ai-bill-box",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "打开多 AI 用量看板，看看最近主要用了哪个软件",
-    "对比 Antigravity、WorkBuddy 和 Claude 的每日花费与 Token",
-    "查看最近 7 天各个模型的消耗明细"
+    "打开 AIBillBox（AI 账单盒），看看最近主要用了哪个软件",
+    "对比 Antigravity、WorkBuddy 和 Codex 的每日 Token 与花费",
+    "查看今天 24 小时各个模型大类的消耗明细"
   ]
 }

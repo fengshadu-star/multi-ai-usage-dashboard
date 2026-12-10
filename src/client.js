@@ -27,7 +27,7 @@ let activeTab = 'byAppModel';
 let useSqrtScale = false;
 let singleDayGroupBy = 'model';
 
-const app = new App({ name: '多 AI 用量看板', version: '1.2.1' }, {});
+const app = new App({ name: 'AIBillBox · AI 账单盒', version: '1.2.2' }, {});
 
 function getAppMeta(appType) {
   if (APP_META[appType]) return APP_META[appType];
@@ -251,33 +251,47 @@ function render() {
     fifthKpiSub = `活跃 ${activeHours} 个小时${peakH >= 0 ? ` · 峰值 ${String(peakH).padStart(2, '0')}:00 (${fmtUsd(peakHCost)})` : ''}`;
   }
 
-  document.getElementById('kpis').innerHTML = `
-    <div class="kpi" style="--kpi-accent:#3b82f6">
-      <div class="kpi-label">估算总花费</div>
-      <div class="kpi-value">${fmtUsd(cost)}</div>
-      <div class="kpi-sub">约 ¥${(cost * 7.25).toFixed(2)}${singleDay ? '' : ` · 日均 ${fmtUsd(avgDailyCost)}`}</div>
-    </div>
-    <div class="kpi" style="--kpi-accent:#8b5cf6">
-      <div class="kpi-label">总计 Tokens (含缓存)</div>
-      <div class="kpi-value">${fmtCompact(totalTok)}</div>
-      <div class="kpi-sub">${fmt(totalTok)}</div>
-    </div>
-    <div class="kpi" style="--kpi-accent:#10b981">
-      <div class="kpi-label">净消耗 Tokens (不含缓存)</div>
-      <div class="kpi-value">${fmtCompact(freshTok)}</div>
-      <div class="kpi-sub">输入 ${fmtCompact(inp)} · 输出 ${fmtCompact(outp)}</div>
-    </div>
-    <div class="kpi" style="--kpi-accent:#14b8a6">
-      <div class="kpi-label">缓存命中率</div>
-      <div class="kpi-value">${hitRate}%</div>
-      <div class="kpi-sub">缓存读 ${fmtCompact(cacheR)}</div>
-    </div>
-    <div class="kpi" style="--kpi-accent:#f59e0b">
-      <div class="kpi-label">${singleDay ? '当日请求 / 活跃时段' : '总请求 / 活跃天数'}</div>
-      <div class="kpi-value">${fmt(reqs)} 次</div>
-      <div class="kpi-sub">${fifthKpiSub}</div>
-    </div>
-  `;
+  const kpiCards = {
+    cost: `
+      <div class="kpi ${metric === 'cost' ? 'primary-kpi' : ''}" style="--kpi-accent:#3b82f6">
+        <div class="kpi-label">估算总花费${metric === 'cost' ? ' · 主视角' : ''}</div>
+        <div class="kpi-value">${fmtUsd(cost)}</div>
+        <div class="kpi-sub">约 ¥${(cost * 7.25).toFixed(2)}${singleDay ? '' : ` · 日均 ${fmtUsd(avgDailyCost)}`}</div>
+      </div>`,
+    tokens_all: `
+      <div class="kpi ${metric === 'tokens_all' ? 'primary-kpi' : ''}" style="--kpi-accent:#8b5cf6">
+        <div class="kpi-label">总计 Tokens (含缓存)${metric === 'tokens_all' ? ' · 主视角' : ''}</div>
+        <div class="kpi-value">${fmtCompact(totalTok)}</div>
+        <div class="kpi-sub">${fmt(totalTok)}</div>
+      </div>`,
+    tokens_fresh: `
+      <div class="kpi ${metric === 'tokens_fresh' ? 'primary-kpi' : ''}" style="--kpi-accent:#10b981">
+        <div class="kpi-label">净消耗 Tokens (不含缓存)${metric === 'tokens_fresh' ? ' · 主视角' : ''}</div>
+        <div class="kpi-value">${fmtCompact(freshTok)}</div>
+        <div class="kpi-sub">输入 ${fmtCompact(inp)} · 输出 ${fmtCompact(outp)}</div>
+      </div>`,
+    cache: `
+      <div class="kpi" style="--kpi-accent:#14b8a6">
+        <div class="kpi-label">缓存命中率</div>
+        <div class="kpi-value">${hitRate}%</div>
+        <div class="kpi-sub">缓存读 ${fmtCompact(cacheR)}</div>
+      </div>`,
+    requests: `
+      <div class="kpi ${metric === 'requests' ? 'primary-kpi' : ''}" style="--kpi-accent:#f59e0b">
+        <div class="kpi-label">${singleDay ? '当日请求 / 活跃时段' : '总请求 / 活跃天数'}${metric === 'requests' ? ' · 主视角' : ''}</div>
+        <div class="kpi-value">${fmt(reqs)} 次</div>
+        <div class="kpi-sub">${fifthKpiSub}</div>
+      </div>`
+  };
+
+  const kpiOrderMap = {
+    tokens_all: ['tokens_all', 'tokens_fresh', 'cache', 'cost', 'requests'],
+    tokens_fresh: ['tokens_fresh', 'tokens_all', 'cache', 'cost', 'requests'],
+    cost: ['cost', 'tokens_all', 'tokens_fresh', 'cache', 'requests'],
+    requests: ['requests', 'tokens_all', 'tokens_fresh', 'cache', 'cost']
+  };
+  const kpiOrder = kpiOrderMap[metric] || kpiOrderMap.tokens_all;
+  document.getElementById('kpis').innerHTML = kpiOrder.map(k => kpiCards[k]).join('');
 
   renderAppCards(rowsAllApps, metric);
 
@@ -334,6 +348,18 @@ function renderAppCards(rowsAllApps, metric) {
     const meta = getAppMeta(a.appType);
     const share = grand ? ((a.metric / grand) * 100).toFixed(1) : '0.0';
     const isSel = selectedApp === a.appType;
+    let primaryText = fmtUsd(a.cost);
+    let subText = `${fmt(a.reqs)} 次 · 总 ${fmtCompact(a.tokens)} · 净 ${fmtCompact(a.fresh)} · ${a.models.size} 模型`;
+    if (metric === 'tokens_all') {
+      primaryText = `${fmtCompact(a.tokens)} <span style="font-size:12px;font-weight:500;color:var(--txt-s)">Tokens</span>`;
+      subText = `花费 ${fmtUsd(a.cost)} · ${fmt(a.reqs)} 次 · 净 ${fmtCompact(a.fresh)} · ${a.models.size} 模型`;
+    } else if (metric === 'tokens_fresh') {
+      primaryText = `${fmtCompact(a.fresh)} <span style="font-size:12px;font-weight:500;color:var(--txt-s)">净 Tokens</span>`;
+      subText = `花费 ${fmtUsd(a.cost)} · 总 ${fmtCompact(a.tokens)} · ${fmt(a.reqs)} 次 · ${a.models.size} 模型`;
+    } else if (metric === 'requests') {
+      primaryText = `${fmt(a.reqs)} <span style="font-size:12px;font-weight:500;color:var(--txt-s)">次</span>`;
+      subText = `花费 ${fmtUsd(a.cost)} · 总 ${fmtCompact(a.tokens)} · 净 ${fmtCompact(a.fresh)} · ${a.models.size} 模型`;
+    }
     return `
       <div class="app-card ${isSel ? 'selected' : ''}" data-app="${escapeHtml(a.appType)}" style="--app-color:${meta.color}">
         <div class="app-stripe" style="background:${meta.color}"></div>
@@ -342,8 +368,8 @@ function renderAppCards(rowsAllApps, metric) {
           <span class="app-share">${share}%</span>
         </div>
         <div class="app-nums">
-          <div class="app-cost">${fmtUsd(a.cost)}</div>
-          <div class="app-sub">${fmt(a.reqs)} 次 · 总 ${fmtCompact(a.tokens)} · 净 ${fmtCompact(a.fresh)} · ${a.models.size} 模型</div>
+          <div class="app-cost">${primaryText}</div>
+          <div class="app-sub">${subText}</div>
         </div>
       </div>
     `;
@@ -1043,7 +1069,14 @@ function renderTokenBreakdown(inp, cacheR, cacheC, outp) {
 
 function renderTable(rows) {
   const wrap = document.getElementById('tableWrap');
+  const metric = document.getElementById('metricSelect').value;
   if (!rows.length && activeTab !== 'byMinute') { wrap.innerHTML = '<div class="empty">暂无数据</div>'; return; }
+  const sortScore = (x) => {
+    if (metric === 'tokens_all') return x.inp + x.cache + x.outp;
+    if (metric === 'tokens_fresh') return x.inp + x.outp;
+    if (metric === 'requests') return x.reqs;
+    return x.cost;
+  };
 
   if (activeTab === 'byMinute') {
     const sDate = document.getElementById('startDate').value;
@@ -1085,7 +1118,7 @@ function renderTable(rows) {
       x.reqs += r.requests; x.inp += r.inputTokens; x.cache += r.cacheReadTokens + r.cacheCreationTokens;
       x.outp += r.outputTokens; x.cost += r.costUsd;
     });
-    const list = [...map.values()].sort((a, b) => b.cost - a.cost || b.reqs - a.reqs);
+    const list = [...map.values()].sort((a, b) => sortScore(b) - sortScore(a) || b.reqs - a.reqs);
     wrap.innerHTML = `<table><thead><tr>
       <th>所属软件</th><th>模型名称</th><th>最近请求时间</th><th class="num">请求数</th><th class="num">新增输入</th><th class="num">缓存读取</th><th class="num">输出生成</th><th class="num">估算花费</th>
     </tr></thead><tbody>${list.map(r => {
@@ -1134,7 +1167,7 @@ function renderTable(rows) {
       x.reqs += r.requests; x.inp += r.inputTokens; x.cache += r.cacheReadTokens + r.cacheCreationTokens;
       x.outp += r.outputTokens; x.cost += r.costUsd;
     });
-    const list = [...map.values()].sort((a, b) => b.cost - a.cost || b.reqs - a.reqs);
+    const list = [...map.values()].sort((a, b) => sortScore(b) - sortScore(a) || b.reqs - a.reqs);
     wrap.innerHTML = `<table><thead><tr>
       <th>模型名称</th><th>涉及软件</th><th>最近请求时间</th><th class="num">请求数</th><th class="num">新增输入</th><th class="num">缓存读取</th><th class="num">输出生成</th><th class="num">估算花费</th>
     </tr></thead><tbody>${list.map(r => `<tr>

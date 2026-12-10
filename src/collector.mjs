@@ -16,23 +16,70 @@ const CLAUDE_DIRS = [
   path.join(USER_HOME, '.config', 'Claude', 'claude-code-sessions')
 ];
 
-// Fallback pricing ($ per 1M tokens) when cc-switch.db is absent or lacks a model entry.
+// Official 2026 API pricing ($ per 1M tokens) used as accurate fallback when cc-switch.db lacks an entry.
 const DEFAULT_PRICING = [
-  { match: 'claude-opus-4', input: 15, output: 75, cacheRead: 1.5, cacheCreation: 18.75 },
-  { match: 'claude-sonnet-4', input: 3, output: 15, cacheRead: 0.3, cacheCreation: 3.75 },
-  { match: 'claude-3-7-sonnet', input: 3, output: 15, cacheRead: 0.3, cacheCreation: 3.75 },
-  { match: 'claude-3-5-sonnet', input: 3, output: 15, cacheRead: 0.3, cacheCreation: 3.75 },
-  { match: 'claude-3-5-haiku', input: 0.8, output: 4, cacheRead: 0.08, cacheCreation: 1.0 },
-  { match: 'gemini-2.5-pro', input: 1.25, output: 10, cacheRead: 0.3125, cacheCreation: 0 },
-  { match: 'gemini-2.5-flash', input: 0.15, output: 0.6, cacheRead: 0.0375, cacheCreation: 0 },
-  { match: 'gemini-3', input: 1.25, output: 10, cacheRead: 0.31, cacheCreation: 0 },
-  { match: 'gemini-4', input: 1.25, output: 10, cacheRead: 0.31, cacheCreation: 0 },
+  // Google Gemini 4 / 3 / 2.5
+  { match: 'gemini-4-carbon', input: 4.0, output: 20.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'gemini-4-argon', input: 4.0, output: 20.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'gemini-4-neon', input: 3.0, output: 15.0, cacheRead: 0.15, cacheCreation: 0 },
+  { match: 'gemini-4-hydrogen', input: 1.5, output: 7.5, cacheRead: 0.075, cacheCreation: 0 },
+  { match: 'gemini-4', input: 1.5, output: 7.5, cacheRead: 0.075, cacheCreation: 0 },
+  { match: 'gemini-3.8-flash', input: 0.75, output: 3.75, cacheRead: 0.075, cacheCreation: 0 },
+  { match: 'gemini-3.1-pro', input: 2.0, output: 12.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'gemini-3', input: 1.25, output: 10.0, cacheRead: 0.125, cacheCreation: 0 },
+  { match: 'gemini-2.5-pro', input: 1.25, output: 10.0, cacheRead: 0.3125, cacheCreation: 0 },
+  { match: 'gemini-2.5-flash', input: 0.3, output: 2.5, cacheRead: 0.03, cacheCreation: 0 },
+  // Anthropic Claude 5.x / 4.x
+  { match: 'claude-fable-5-2', input: 8.0, output: 40.0, cacheRead: 0.2, cacheCreation: 10.0 },
+  { match: 'claude-fable-5', input: 10.0, output: 50.0, cacheRead: 0.25, cacheCreation: 12.5 },
+  { match: 'claude-opus-5-5', input: 4.0, output: 20.0, cacheRead: 0.2, cacheCreation: 5.0 },
+  { match: 'claude-opus-5', input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreation: 6.25 },
+  { match: 'claude-opus-4-8', input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreation: 6.25 },
+  { match: 'claude-opus-4-7', input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreation: 6.25 },
+  { match: 'claude-opus-4-6', input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreation: 6.25 },
+  { match: 'claude-opus-4-5', input: 5.0, output: 25.0, cacheRead: 0.5, cacheCreation: 6.25 },
+  { match: 'claude-opus-4', input: 15.0, output: 75.0, cacheRead: 1.5, cacheCreation: 18.75 },
+  { match: 'claude-sonnet-5-5', input: 2.0, output: 10.0, cacheRead: 0.1, cacheCreation: 2.5 },
+  { match: 'claude-sonnet-5', input: 2.0, output: 10.0, cacheRead: 0.2, cacheCreation: 2.5 },
+  { match: 'claude-sonnet-4', input: 3.0, output: 15.0, cacheRead: 0.3, cacheCreation: 3.75 },
+  { match: 'claude-haiku-5-5', input: 0.1, output: 0.5, cacheRead: 0.01, cacheCreation: 0.125 },
+  { match: 'claude-haiku-4-5', input: 1.0, output: 5.0, cacheRead: 0.1, cacheCreation: 1.25 },
+  // OpenAI GPT-6 / GPT-5.6 / GPT-5 / GPT-4o / o3
+  { match: 'gpt-6-astra', input: 10.0, output: 50.0, cacheRead: 1.0, cacheCreation: 0 },
+  { match: 'gpt-6.2-astra', input: 8.0, output: 40.0, cacheRead: 0.4, cacheCreation: 0 },
+  { match: 'gpt-6.2-sol', input: 2.0, output: 10.0, cacheRead: 0.1, cacheCreation: 0 },
+  { match: 'gpt-6.1-sol', input: 2.0, output: 10.0, cacheRead: 0.1, cacheCreation: 0 },
+  { match: 'gpt-6-sol', input: 2.0, output: 10.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'gpt-6.1-terra', input: 1.0, output: 5.0, cacheRead: 0.05, cacheCreation: 0 },
+  { match: 'gpt-6-luna', input: 0.1, output: 0.5, cacheRead: 0.01, cacheCreation: 0 },
+  { match: 'gpt-5.6-terra', input: 2.5, output: 15.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'gpt-5.6', input: 5.0, output: 30.0, cacheRead: 0.5, cacheCreation: 0 },
+  { match: 'gpt-5-mini', input: 0.25, output: 2.0, cacheRead: 0.025, cacheCreation: 0 },
+  { match: 'gpt-5', input: 1.25, output: 10.0, cacheRead: 0.125, cacheCreation: 0 },
   { match: 'gpt-4o-mini', input: 0.15, output: 0.6, cacheRead: 0.075, cacheCreation: 0 },
-  { match: 'gpt-4o', input: 2.5, output: 10, cacheRead: 1.25, cacheCreation: 0 },
-  { match: 'gpt-5', input: 1.25, output: 10, cacheRead: 0.125, cacheCreation: 0 },
-  { match: 'o3', input: 2, output: 8, cacheRead: 0.5, cacheCreation: 0 },
-  { match: 'deepseek-reasoner', input: 0.55, output: 2.19, cacheRead: 0.14, cacheCreation: 0 },
-  { match: 'deepseek-chat', input: 0.27, output: 1.1, cacheRead: 0.07, cacheCreation: 0 }
+  { match: 'gpt-4o', input: 2.5, output: 10.0, cacheRead: 1.25, cacheCreation: 0 },
+  { match: 'o3', input: 2.0, output: 8.0, cacheRead: 0.5, cacheCreation: 0 },
+  // DeepSeek / Kimi / GLM / MiniMax / Tencent Hunyuan
+  { match: 'deepseek-v4-pro', input: 1.32, output: 3.96, cacheRead: 0.044, cacheCreation: 0 },
+  { match: 'deepseek-v4.1-flash', input: 0.3, output: 1.2, cacheRead: 0.006, cacheCreation: 0 },
+  { match: 'deepseek-flash', input: 0.3, output: 1.2, cacheRead: 0.006, cacheCreation: 0 },
+  { match: 'deepseek-reasoner', input: 0.44, output: 1.32, cacheRead: 0.014, cacheCreation: 0 },
+  { match: 'deepseek-chat', input: 0.44, output: 1.32, cacheRead: 0.014, cacheCreation: 0 },
+  { match: 'kimi-k3-1', input: 2.0, output: 10.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'kimi-k3.1', input: 2.0, output: 10.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'kimi-k3', input: 3.0, output: 15.0, cacheRead: 0.3, cacheCreation: 0 },
+  { match: 'kimi-k2', input: 0.95, output: 4.0, cacheRead: 0.19, cacheCreation: 0 },
+  { match: 'glm-5.3-flashx', input: 0.37, output: 1.25, cacheRead: 0.075, cacheCreation: 0 },
+  { match: 'glm-5.3-flash', input: 0.15, output: 0.5, cacheRead: 0.03, cacheCreation: 0 },
+  { match: 'glm-5.3', input: 1.4, output: 4.4, cacheRead: 0.26, cacheCreation: 0 },
+  { match: 'glm-5.2', input: 1.4, output: 4.4, cacheRead: 0.26, cacheCreation: 0 },
+  { match: 'glm-5.1', input: 1.4, output: 4.4, cacheRead: 0.26, cacheCreation: 0 },
+  { match: 'minimax-m4', input: 0.8, output: 3.1, cacheRead: 0.05, cacheCreation: 0 },
+  { match: 'minimax-m3.1-flash', input: 0.15, output: 0.6, cacheRead: 0.015, cacheCreation: 0 },
+  { match: 'minimax-m3', input: 0.3, output: 1.2, cacheRead: 0.06, cacheCreation: 0 },
+  { match: 'hy4-flash', input: 0.07, output: 0.28, cacheRead: 0.003, cacheCreation: 0 },
+  { match: 'hy4', input: 0.84, output: 2.52, cacheRead: 0.042, cacheCreation: 0 },
+  { match: 'hy3', input: 0.17, output: 0.5, cacheRead: 0.017, cacheCreation: 0 }
 ];
 
 function toLocalMinuteStr(ms) {
@@ -67,9 +114,12 @@ function normalizeModelCategory(rawModel) {
 function lookupPricing(pricingMap, model) {
   if (!model) return null;
   if (pricingMap.has(model)) return pricingMap.get(model);
-  const stripped = model.replace(/-(high|medium|low|minimal|xhigh)$/i, '');
+  const stripped = String(model)
+    .replace(/-(tiered-)?(x?high|medium|low|minimal|fast|thinking)$/i, '')
+    .replace(/-tiered$/i, '');
   if (pricingMap.has(stripped)) return pricingMap.get(stripped);
-  const lower = String(model).toLowerCase();
+  const lower = stripped.toLowerCase();
+  if (pricingMap.has(lower)) return pricingMap.get(lower);
   for (const entry of DEFAULT_PRICING) {
     if (lower.includes(entry.match)) return entry;
   }

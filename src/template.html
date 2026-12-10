@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>多 AI 用量与成本看板</title>
+  <title>AIBillBox · AI 账单盒</title>
   <style>
     :root {
       --bg-p: var(--color-background-primary, #ffffff);
@@ -91,6 +91,11 @@
       transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
     .kpi:hover { transform: translateY(-2px); box-shadow: var(--card-shadow-hover); }
+    .kpi.primary-kpi {
+      border-width: 1.5px;
+      border-color: color-mix(in srgb, var(--kpi-accent, var(--accent)) 45%, var(--border-c));
+      background: color-mix(in srgb, var(--kpi-accent, var(--accent)) 5%, var(--bg-s));
+    }
     .kpi::before {
       content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
       background: var(--kpi-accent, var(--accent)); opacity: 0.85;
@@ -214,8 +219,8 @@
       </svg>
       <div>
         <div class="title-line">
-          <h1>多 AI 用量与成本看板</h1>
-          <span class="ver-pill">v1.2.1</span>
+          <h1>AIBillBox · AI 账单盒</h1>
+          <span class="ver-pill">v1.2.2</span>
         </div>
         <div class="meta" id="metaInfo">正在读取本地 AI 用量日志...</div>
       </div>

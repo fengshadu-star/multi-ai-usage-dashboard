@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PLUGIN_NAME="multi-ai-usage-dashboard"
-REPO_SLUG="FineWaterAI/multi-ai-usage-dashboard"
+PLUGIN_NAME="ai-bill-box"
+REPO_SLUG="FineWaterAI/ai-bill-box"
 TARGET_DIR="${HOME}/.gemini/config/plugins/${PLUGIN_NAME}"
 
 echo "============================================================"
-echo "  Multi-AI Usage Dashboard One-Click Installer"
+echo "  AIBillBox · AI 账单盒 One-Click Installer"
 echo "============================================================"
 
 if ! command -v node >/dev/null 2>&1; then
@@ -62,6 +62,6 @@ fi
 echo ""
 echo "============================================================"
 echo "  Installed successfully to: $TARGET_DIR"
-echo "  Restart Antigravity (or enable in Customizations -> Plugins)"
-echo "  and ask: 打开多 AI 用量看板"
+echo "  Restart Antigravity (or enable AIBillBox in Customizations -> Plugins)"
+echo "  and ask: 打开 AI 账单盒"
 echo "============================================================"

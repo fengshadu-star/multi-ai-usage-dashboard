@@ -8,10 +8,10 @@ import { collectUsage } from './collector.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_HTML_PATH = path.resolve(__dirname, '..', 'dist', 'app.html');
-const APP_URI = 'ui://multi-ai-usage-dashboard/app.html';
+const APP_URI = 'ui://ai-bill-box/app.html';
 
 const server = new McpServer(
-  { name: 'multi-ai-usage-dashboard', version: '1.2.1' },
+  { name: 'ai-bill-box', version: '1.2.2' },
   { capabilities: { resources: {}, tools: {} } }
 );
 
@@ -38,14 +38,14 @@ registerAppTool(
   server,
   'open_usage_dashboard',
   {
-    title: '多 AI 用量看板',
-    description: '打开多 AI 用量与成本可视化看板，按软件区分颜色展示 Antigravity、Claude、WorkBuddy、Codex、DeepSeek 的每日柱状图、热力图与模型消耗排行。',
+    title: 'AIBillBox · AI 账单盒',
+    description: '打开 AIBillBox（AI 账单盒），一屏看清 Antigravity、Claude、WorkBuddy、Codex、DeepSeek 的每日与 24 小时各时段 Token 消耗、热力图与官方单价估算花费。',
     _meta: {
       ui: { resourceUri: APP_URI },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: '多 AI 用量看板' },
-          { type: 'global', title: '多 AI 用量看板' }
+          { type: 'aux_pane', title: 'AIBillBox · AI 账单盒' },
+          { type: 'global', title: 'AIBillBox · AI 账单盒' }
         ]
       }
     }

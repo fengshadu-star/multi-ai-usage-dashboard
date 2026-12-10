@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 
-$PluginName = 'multi-ai-usage-dashboard'
-$RepoSlug = 'FineWaterAI/multi-ai-usage-dashboard'
+$PluginName = 'ai-bill-box'
+$RepoSlug = 'FineWaterAI/ai-bill-box'
 $TargetDir = Join-Path $env:USERPROFILE ".gemini\config\plugins\$PluginName"
 
 Write-Host "`n[1/4] 检查 Node.js 运行环境 (需 v22.5+ 以支持内置 node:sqlite)..." -ForegroundColor Cyan
@@ -75,8 +75,8 @@ try {
     Write-Host "`n============================================================" -ForegroundColor Green
     Write-Host "  安装成功！" -ForegroundColor Green
     Write-Host "  插件路径: $TargetDir" -ForegroundColor Gray
-    Write-Host "  下一步：重启 Antigravity（或在 Customizations -> Plugins 中启用），" -ForegroundColor White
-    Write-Host "  然后在对话中直接发送：打开多 AI 用量看板" -ForegroundColor Cyan
+    Write-Host "  重启 Antigravity（或在 Customizations -> Plugins 中启用「AIBillBox · AI 账单盒」），" -ForegroundColor White
+    Write-Host "  然后在对话中直接发送：打开 AI 账单盒" -ForegroundColor Cyan
     Write-Host "============================================================`n" -ForegroundColor Green
 } finally {
     if ($TempDir -and (Test-Path $TempDir)) {
