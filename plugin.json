@@ -2,7 +2,7 @@
   "name": "ai-bill-box",
   "displayName": "AIBillBox · AI 账单盒",
   "description": "自动汇总 Antigravity、Claude、WorkBuddy、Codex、DeepSeek 的本地 AI 账单看板：一屏看清每日与 24 小时各时段 Token 消耗、缓存命中率与官方单价估算花费。",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "author": "FineWaterAI",
   "homepage": "https://github.com/FineWaterAI/ai-bill-box",
   "repository": "https://github.com/FineWaterAI/ai-bill-box",

@@ -1,17 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
-import { collectUsage } from './collector.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_HTML_PATH = path.resolve(__dirname, '..', 'dist', 'app.html');
+const COLLECTOR_PATH = path.resolve(__dirname, 'collector.mjs');
 const APP_URI = 'ui://ai-bill-box/app.html';
 
+async function loadUsageData() {
+  const mtime = Math.floor(fs.statSync(COLLECTOR_PATH).mtimeMs);
+  const { collectUsage } = await import(`${pathToFileURL(COLLECTOR_PATH).href}?v=${mtime}`);
+  return collectUsage();
+}
+
 const server = new McpServer(
-  { name: 'ai-bill-box', version: '1.2.2' },
+  { name: 'ai-bill-box', version: '1.2.3' },
   { capabilities: { resources: {}, tools: {} } }
 );
 
@@ -51,7 +57,7 @@ registerAppTool(
     }
   },
   async () => {
-    const data = collectUsage();
+    const data = await loadUsageData();
     return {
       content: [{ type: 'text', text: buildSummaryText(data) }],
       structuredContent: data
@@ -73,7 +79,7 @@ registerAppTool(
     }
   },
   async () => {
-    const data = collectUsage();
+    const data = await loadUsageData();
     return {
       content: [{ type: 'text', text: `已刷新（${data.generatedAt}）` }],
       structuredContent: data

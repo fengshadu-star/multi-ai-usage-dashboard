@@ -6,6 +6,9 @@ import { DatabaseSync } from 'node:sqlite';
 const USER_HOME = process.env.USERPROFILE || process.env.HOME || os.homedir();
 const CC_DB_PATH = path.join(USER_HOME, '.cc-switch', 'cc-switch.db');
 const AGY_BRAIN_ROOT = path.join(USER_HOME, '.gemini', 'antigravity', 'brain');
+const CODEX_SESSIONS_ROOT = path.join(USER_HOME, '.codex', 'sessions');
+const WORKBUDDY_PROJECTS_ROOT = path.join(USER_HOME, '.workbuddy', 'projects');
+const WORKBUDDY_DB_PATH = path.join(USER_HOME, '.workbuddy', 'workbuddy.db');
 
 const CLAUDE_DIRS = [
   path.join(USER_HOME, '.claude', 'projects'),
@@ -50,6 +53,8 @@ const DEFAULT_PRICING = [
   { match: 'gpt-6.2-sol', input: 2.0, output: 10.0, cacheRead: 0.1, cacheCreation: 0 },
   { match: 'gpt-6.1-sol', input: 2.0, output: 10.0, cacheRead: 0.1, cacheCreation: 0 },
   { match: 'gpt-6-sol', input: 2.0, output: 10.0, cacheRead: 0.2, cacheCreation: 0 },
+  { match: 'codex-auto-review', input: 2.0, output: 10.0, cacheRead: 0.1, cacheCreation: 0 },
+  { match: 'codex', input: 2.0, output: 10.0, cacheRead: 0.1, cacheCreation: 0 },
   { match: 'gpt-6.1-terra', input: 1.0, output: 5.0, cacheRead: 0.05, cacheCreation: 0 },
   { match: 'gpt-6-luna', input: 0.1, output: 0.5, cacheRead: 0.01, cacheCreation: 0 },
   { match: 'gpt-5.6-terra', input: 2.5, output: 15.0, cacheRead: 0.2, cacheCreation: 0 },
@@ -77,10 +82,16 @@ const DEFAULT_PRICING = [
   { match: 'minimax-m4', input: 0.8, output: 3.1, cacheRead: 0.05, cacheCreation: 0 },
   { match: 'minimax-m3.1-flash', input: 0.15, output: 0.6, cacheRead: 0.015, cacheCreation: 0 },
   { match: 'minimax-m3', input: 0.3, output: 1.2, cacheRead: 0.06, cacheCreation: 0 },
-  { match: 'hy4-flash', input: 0.07, output: 0.28, cacheRead: 0.003, cacheCreation: 0 },
+  { match: 'hy4-flash', input: 0.14, output: 0.56, cacheRead: 0.014, cacheCreation: 0 },
   { match: 'hy4', input: 0.84, output: 2.52, cacheRead: 0.042, cacheCreation: 0 },
   { match: 'hy3', input: 0.17, output: 0.5, cacheRead: 0.017, cacheCreation: 0 }
 ];
+
+function toMs(ts) {
+  if (typeof ts === 'number' && Number.isFinite(ts)) return ts;
+  if (typeof ts === 'string' && /^\d+$/.test(ts.trim())) return Number(ts.trim());
+  return ts ? Date.parse(ts) : NaN;
+}
 
 function toLocalMinuteStr(ms) {
   const d = new Date(ms);
@@ -131,7 +142,16 @@ export function collectUsage() {
   const hourlyMap = new Map();
   const minuteMap = new Map();
   const dedupAgyIds = new Set();
+  const dedupWorkbuddyIds = new Set();
+  const syncedCodexOffsets = new Map();
   const pricingMap = new Map();
+
+  const calcCost = (mod, inp, outp, cacheR, cacheC) => {
+    const rate = lookupPricing(pricingMap, mod);
+    return rate
+      ? ((inp / 1e6) * rate.input + (outp / 1e6) * rate.output + (cacheR / 1e6) * rate.cacheRead + (cacheC / 1e6) * rate.cacheCreation)
+      : 0;
+  };
 
   const addHourly = (dateStr, hourNum, appType, model, reqs, inp, outp, cacheRead, cacheCreate, costUsd) => {
     if (!dateStr || dateStr === 'unknown' || !Number.isInteger(hourNum) || hourNum < 0 || hourNum > 23) return;
@@ -226,6 +246,8 @@ export function collectUsage() {
   let ccDbOk = false;
   let agyBrainOk = false;
   let claudeFound = false;
+  let codexOk = false;
+  let workbuddyOk = false;
   let rollupCount = 0;
   let proxyCount = 0;
   const syncedClaudeFiles = new Set();
@@ -333,8 +355,16 @@ export function collectUsage() {
       for (const d of db.prepare(`SELECT request_id FROM session_usage_dedup WHERE request_id LIKE 'agy:%'`).all()) {
         dedupAgyIds.add(d.request_id);
       }
-      for (const r of db.prepare(`SELECT file_path FROM session_log_sync WHERE file_path LIKE '%claude%'`).all()) {
-        syncedClaudeFiles.add(r.file_path.toLowerCase());
+      for (const d of db.prepare(`SELECT request_id FROM session_usage_dedup WHERE request_id LIKE 'workbuddy:%'`).all()) {
+        dedupWorkbuddyIds.add(d.request_id);
+      }
+      for (const d of db.prepare(`SELECT request_id FROM proxy_request_logs WHERE request_id LIKE 'workbuddy:%'`).all()) {
+        dedupWorkbuddyIds.add(d.request_id);
+      }
+      for (const r of db.prepare(`SELECT file_path, last_line_offset FROM session_log_sync WHERE file_path LIKE '%claude%' OR file_path LIKE '%.codex%'`).all()) {
+        const lower = r.file_path.toLowerCase();
+        if (lower.includes('claude')) syncedClaudeFiles.add(lower);
+        if (lower.includes('.codex')) syncedCodexOffsets.set(lower, Number(r.last_line_offset || 0));
       }
     } finally {
       db.close();
@@ -363,20 +393,99 @@ export function collectUsage() {
         const usage = obj?.message?.usage || obj?.usage;
         if (!usage || (usage.input_tokens == null && usage.output_tokens == null)) continue;
         const mod = obj?.message?.model || obj?.model || 'claude-unknown';
-        const tsMs = obj?.timestamp ? Date.parse(obj.timestamp) : NaN;
+        const tsMs = toMs(obj?.timestamp);
         const minuteStr = Number.isFinite(tsMs) ? toLocalMinuteStr(tsMs) : 'unknown';
         const dateStr = minuteStr !== 'unknown' ? minuteStr.slice(0, 10) : 'unknown';
         const inp = Number(usage.input_tokens || 0);
         const outp = Number(usage.output_tokens || 0);
         const cacheR = Number(usage.cache_read_input_tokens || 0);
         const cacheC = Number(usage.cache_creation_input_tokens || 0);
-        const rate = lookupPricing(pricingMap, mod);
-        const cost = rate
-          ? ((inp / 1e6) * rate.input + (outp / 1e6) * rate.output + (cacheR / 1e6) * rate.cacheRead + (cacheC / 1e6) * rate.cacheCreation)
-          : 0;
+        const cost = calcCost(mod, inp, outp, cacheR, cacheC);
         const appTag = 'claude';
         addBucket(dateStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost, minuteStr);
         addMinute(minuteStr, appTag, mod, 1, inp, outp, cacheR, cacheC, cost);
+      }
+    }
+  }
+
+  let liveCodexExtraRequests = 0;
+  if (fs.existsSync(CODEX_SESSIONS_ROOT)) {
+    codexOk = true;
+    for (const jf of walkJsonl(CODEX_SESSIONS_ROOT)) {
+      const syncedOffset = syncedCodexOffsets.get(jf.toLowerCase()) || 0;
+      const lines = fs.readFileSync(jf, 'utf8').split(/\r?\n/);
+      if (!lines.some((l, idx) => idx + 1 > syncedOffset && l.trim())) continue;
+      let currentModel = 'gpt-6-codex';
+      let prevTotal = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line) continue;
+        let obj;
+        try { obj = JSON.parse(line); } catch { continue; }
+        if ((obj.type === 'turn_context' || obj.type === 'session_meta') && obj.payload?.model) {
+          currentModel = obj.payload.model;
+        }
+        if (i + 1 <= syncedOffset) continue;
+        if (obj.type !== 'event_msg' || obj.payload?.type !== 'token_count' || !obj.payload?.info?.last_token_usage) continue;
+        const tot = obj.payload?.info?.total_token_usage?.total_tokens;
+        if (tot != null && tot === prevTotal) continue;
+        prevTotal = tot;
+        const u = obj.payload.info.last_token_usage;
+        const cacheR = Number(u.cached_input_tokens || 0);
+        const cacheC = Number(u.cache_write_input_tokens || 0);
+        const rawInp = Number(u.input_tokens || 0);
+        const inp = Math.max(0, rawInp - cacheR - cacheC);
+        const outp = Number(u.output_tokens || 0);
+        const tsMs = toMs(obj.timestamp);
+        const minuteStr = Number.isFinite(tsMs) ? toLocalMinuteStr(tsMs) : 'unknown';
+        const dateStr = minuteStr !== 'unknown' ? minuteStr.slice(0, 10) : 'unknown';
+        const cost = calcCost(currentModel, inp, outp, cacheR, cacheC);
+        liveCodexExtraRequests++;
+        addBucket(dateStr, 'codex', currentModel, 1, inp, outp, cacheR, cacheC, cost, minuteStr);
+        addMinute(minuteStr, 'codex', currentModel, 1, inp, outp, cacheR, cacheC, cost);
+      }
+    }
+  }
+
+  let liveWorkbuddyExtraRequests = 0;
+  if (fs.existsSync(WORKBUDDY_PROJECTS_ROOT)) {
+    workbuddyOk = true;
+    const wbSessionModels = new Map();
+    if (fs.existsSync(WORKBUDDY_DB_PATH)) {
+      try {
+        const wbDb = new DatabaseSync(WORKBUDDY_DB_PATH, { readOnly: true });
+        try {
+          for (const s of wbDb.prepare(`SELECT id, model FROM sessions WHERE model IS NOT NULL`).all()) {
+            wbSessionModels.set(s.id, s.model);
+          }
+        } finally {
+          wbDb.close();
+        }
+      } catch {}
+    }
+    for (const jf of walkJsonl(WORKBUDDY_PROJECTS_ROOT)) {
+      for (const line of fs.readFileSync(jf, 'utf8').split(/\r?\n/)) {
+        if (!line) continue;
+        let obj;
+        try { obj = JSON.parse(line); } catch { continue; }
+        const usage = obj?.message?.usage || obj?.usage;
+        if (!usage || (usage.input_tokens == null && usage.output_tokens == null)) continue;
+        const sid = obj.sessionId || path.basename(jf, '.jsonl');
+        if (obj.id && dedupWorkbuddyIds.has(`workbuddy:${sid}:${obj.id}`)) continue;
+        const raw = obj?.providerData?.rawUsage;
+        const mod = obj.model || obj.providerData?.model || obj.providerData?.requestModelId || obj.message?.model || wbSessionModels.get(sid) || 'workbuddy-unknown';
+        const cacheR = Number(usage.cache_read_input_tokens ?? raw?.cache_read_input_tokens ?? raw?.prompt_cache_hit_tokens ?? raw?.cached_tokens ?? 0);
+        const cacheC = Number(usage.cache_creation_input_tokens ?? raw?.cache_creation_input_tokens ?? raw?.prompt_cache_write_tokens ?? 0);
+        const rawInp = Number(usage.input_tokens ?? raw?.prompt_tokens ?? 0);
+        const inp = raw?.prompt_cache_miss_tokens != null ? Number(raw.prompt_cache_miss_tokens) : Math.max(0, rawInp - cacheR - cacheC);
+        const outp = Number(usage.output_tokens ?? raw?.completion_tokens ?? 0);
+        const tsMs = toMs(obj.timestamp);
+        const minuteStr = Number.isFinite(tsMs) ? toLocalMinuteStr(tsMs) : 'unknown';
+        const dateStr = minuteStr !== 'unknown' ? minuteStr.slice(0, 10) : 'unknown';
+        const cost = calcCost(mod, inp, outp, cacheR, cacheC);
+        liveWorkbuddyExtraRequests++;
+        addBucket(dateStr, 'workbuddy', mod, 1, inp, outp, cacheR, cacheC, cost, minuteStr);
+        addMinute(minuteStr, 'workbuddy', mod, 1, inp, outp, cacheR, cacheC, cost);
       }
     }
   }
@@ -451,11 +560,14 @@ export function collectUsage() {
   return {
     generatedAt: formatNow(),
     ccDbOk,
-    sources: { ccDbOk, agyBrainOk, claudeFound },
+    sources: { ccDbOk, agyBrainOk, claudeFound, codexOk, workbuddyOk },
     stats: {
       rollupRequests: rollupCount,
       proxyRequests: proxyCount,
       liveAgyExtraRequests,
+      liveCodexExtraRequests,
+      liveWorkbuddyExtraRequests,
+      liveExtraRequests: liveAgyExtraRequests + liveCodexExtraRequests + liveWorkbuddyExtraRequests,
       bucketCount: rows.length
     },
     rows,

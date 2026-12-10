@@ -202,11 +202,13 @@ function renderData(data) {
 
   document.getElementById('metaInfo').innerHTML = `
     ${pill('Antigravity', src.agyBrainOk)}
-    ${pill('Claude', src.claudeFound)}
+    ${pill('Codex', src.codexOk)}
+    ${pill('WorkBuddy', src.workbuddyOk)}
+    ${pill('Claude Code', src.claudeFound)}
     ${pill('CC Switch', src.ccDbOk)}
     <span>归档 <b>${fmt(data.stats?.rollupRequests)}</b></span>
     <span>近30天 <b>${fmt(data.stats?.proxyRequests)}</b></span>
-    <span>增量 <b>${fmt(data.stats?.liveAgyExtraRequests)}</b></span>
+    <span>直采增量 <b>${fmt(data.stats?.liveExtraRequests ?? data.stats?.liveAgyExtraRequests)}</b></span>
     <span>更新于 <b>${escapeHtml(data.generatedAt)}</b></span>
   `;
   populateFilters();

@@ -1,6 +1,6 @@
 {
   "name": "ai-bill-box",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "AIBillBox — Local-first multi-AI token & cost dashboard plugin for Antigravity.",
   "license": "MIT",
   "private": false,
